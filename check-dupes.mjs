@@ -1,4 +1,4 @@
-// weeks/*/caption.txt と cards.json をつきあわせて、
+// weeks/*/caption.txt と cards.json（と threads/*.txt）をつきあわせて、
 // そのまま使い回されている文を洗い出す。
 //
 //   npm run dupes            … 未投稿分どうしの重複だけ（既定）
@@ -49,13 +49,36 @@ function sentences(week) {
   return out;
 }
 
-const seen = new Map();
-for (const w of weeks) {
-  for (const s of new Set(sentences(w))) {
-    if (!seen.has(s)) seen.set(s, []);
-    seen.get(s).push(w);
+// Threads（threads/<日付>.txt）も同じ物差しで見る。ファイル名が投稿予定日
+const threads = existsSync('threads')
+  ? readdirSync('threads')
+      .map((f) => f.match(/^(\d{4}-\d{2}-\d{2})\.txt$/)?.[1])
+      .filter((d) => d && (ALL || d >= today))
+      .sort()
+  : [];
+
+function threadSentences(day) {
+  const out = [];
+  for (const line of readFileSync(join('threads', `${day}.txt`), 'utf8').split('\n')) {
+    const t = line.trim();
+    if (!t || t.startsWith('#') || t.startsWith('・')) continue;
+    for (const s of t.split(/(?<=。)/)) {
+      const v = s.trim();
+      if (v.length >= MIN_LEN) out.push(v);
+    }
   }
+  return out;
 }
+
+const seen = new Map();
+const add = (label, list) => {
+  for (const s of new Set(list)) {
+    if (!seen.has(s)) seen.set(s, []);
+    seen.get(s).push(label);
+  }
+};
+for (const w of weeks) add(w, sentences(w));
+for (const d of threads) add(`threads/${d}`, threadSentences(d));
 
 const dupes = [...seen.entries()]
   .filter(([, ws]) => ws.length >= 2)
@@ -63,11 +86,11 @@ const dupes = [...seen.entries()]
 
 const scope = ALL ? '全件' : `未投稿分（${today} 以降）`;
 if (dupes.length === 0) {
-  console.log(`使い回されている文はありません。（${scope} ${weeks.length}本）`);
+  console.log(`使い回されている文はありません。（${scope} ${weeks.length + threads.length}本）`);
   process.exit(0);
 }
 
-console.log(`そのまま使い回されている文が ${dupes.length} 件あります。（${scope} ${weeks.length}本）\n`);
+console.log(`そのまま使い回されている文が ${dupes.length} 件あります。（${scope} ${weeks.length + threads.length}本）\n`);
 for (const [s, ws] of dupes) {
   console.log(`  ${ws.length}回  ${s}`);
   console.log(`        ${ws.join(' ')}`);
