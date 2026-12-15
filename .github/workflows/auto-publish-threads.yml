@@ -1,0 +1,49 @@
+name: auto-publish-threads
+
+# threads/<今日の日付>.txt があれば、その本文を Threads にテキストで投稿する。
+# ファイル名が投稿予定日そのもの。無ければ何もせず終わる。
+#
+# GitHubのcronは時刻どおりに発火しないので（auto-publish.yml の説明を参照）、
+# 毎時起動して、投稿してよい時間帯（既定 12:00〜14:00 JST）に入った回だけが投稿する。
+# カード（21〜23時）・リール（18〜21時）とは時間帯を分けてある。
+# 時間帯に2回入っても、本文の突き合わせで二重投稿は防がれる。
+on:
+  schedule:
+    # 毎時00分は混むので半端な分にする（カードの auto-publish は 7分）
+    - cron: '23 * * * *'
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'scheduled=今日の分を今すぐ / check=中身の確認だけ / whoami=トークンの確認'
+        type: choice
+        options: [scheduled, check, whoami]
+        default: scheduled
+      day:
+        description: 'check のときの日付（例 2026-12-16）'
+        required: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: threads-publish
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Publish today's Threads post (if any)
+        env:
+          MODE: ${{ inputs.mode || 'scheduled' }}
+          DAY: ${{ inputs.day }}
+          # 手動実行は「今すぐ出したい」ときなので、時間帯の判定を飛ばす
+          IGNORE_WINDOW: ${{ github.event_name == 'workflow_dispatch' }}
+          THREADS_ACCESS_TOKEN: ${{ secrets.THREADS_ACCESS_TOKEN }}
+        run: node publish-threads.mjs
