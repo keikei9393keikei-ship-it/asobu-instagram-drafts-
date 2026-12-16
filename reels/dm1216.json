@@ -52,5 +52,6 @@
       "head": "DMで\n「初心者です」",
       "fx": "speed"
     }
-  ]
+  ],
+  "css": ".scene[data-i=\"1\"] .head,.scene[data-i=\"2\"] .head,.scene[data-i=\"3\"] .head{font-size:132px !important;}\n.scene[data-i=\"1\"] .badge,.scene[data-i=\"2\"] .badge,.scene[data-i=\"3\"] .badge{width:110px;height:110px;font-size:62px;margin-bottom:24px;}\n.scene[data-i=\"1\"] .sub,.scene[data-i=\"2\"] .sub,.scene[data-i=\"3\"] .sub{margin-top:30px;}\n.scene[data-i=\"1\"] .note,.scene[data-i=\"2\"] .note,.scene[data-i=\"3\"] .note{margin-top:36px;}\n.scene[data-i=\"1\"],.scene[data-i=\"2\"],.scene[data-i=\"3\"]{padding-top:170px !important;}"
 }
