@@ -1,0 +1,57 @@
+{
+  "date": "2026-12-18",
+  "caption": "こんばんは！和歌山市でバドミントンサークルをしています🏸\nDMを送ったあとに何が起きるか分からないと、送る手が止まりますよね。なので、やりとりの流れを先に見せます。\n\n①「未経験ですが参加できますか？」のように、ひとこと送る\n②返事で、参加できることと、ラケットとシャトルを無料で借りられることをお伝えします\n③活動日と場所も、こちらからお知らせします\n④あとは行ける日を返すだけ。参加できる日にだけ来る形です\n\n参加するか決める前に、聞きたいことだけ送ってもらってもかまいません。\n「経験は学生のときに少しだけ」「運動は久しぶり」のように、いまの状況をそのまま書いてもらえれば、それに合わせてお答えします。\n1人で申し込む人が多いサークルなので、ひとりで送ってもらって大丈夫です🙌\n\n👟 当日の持ち物は室内用の靴だけ（外で履いていなければ、バドミントン用でなくてOK）\n参加費は1回600円。いただいた分は会場代にしています。\n\n最初のひとことは「未経験です」で十分です🤲\n\nVOICEVOX:ずんだもん\n\n#バドミントン #バドミントンサークル #バドミントン部 #和歌山市サークル #和歌山市バドミントン #和歌山市バドミントンサークル #遊部 #和歌山サークル #和歌山バドミントン #和歌山バドミントンサークル #バト部 #バド部 #バト部和歌山 #バド部和歌山 #バドミントン和歌山 #バドミントン初心者 #運動不足解消 #社会人の運動",
+  "foot": "和歌山市のバドミントンサークル",
+  "scenes": [
+    {
+      "t": 0,
+      "d": 4.0,
+      "kicker": "DMする前に",
+      "head": "送ったあと\nどうなる？",
+      "sub": "やりとりを先に見せます",
+      "fx": "flash"
+    },
+    {
+      "t": 4.0,
+      "d": 5.3,
+      "badge": "1",
+      "head": "ひとこと送る",
+      "note": "<div class=\"chat\"><div class=\"lbl\">やりとりの例</div><div class=\"bub me\">未経験ですが\n参加できますか？</div></div>"
+    },
+    {
+      "t": 9.3,
+      "d": 6.0,
+      "badge": "2",
+      "head": "返事が届く",
+      "note": "<div class=\"chat\"><div class=\"lbl\">やりとりの例</div><div class=\"bub me\">未経験ですが\n参加できますか？</div><div class=\"bub you\">できます🏸\nラケットは無料で\n貸し出しています</div></div>"
+    },
+    {
+      "t": 15.3,
+      "d": 4.3,
+      "badge": "3",
+      "head": "日程と場所",
+      "note": "<div class=\"chat\"><div class=\"lbl\">やりとりの例</div><div class=\"bub you\">活動日と場所を\nこちらからお送りします</div></div>"
+    },
+    {
+      "t": 19.6,
+      "d": 4.4,
+      "badge": "4",
+      "head": "行ける日を返す",
+      "note": "<div class=\"chat\"><div class=\"lbl\">やりとりの例</div><div class=\"bub me\">この日に\n行きます！</div><div class=\"bub you\">了解です👟\n室内用の靴だけ\n持ってきてください</div></div>"
+    },
+    {
+      "t": 24.0,
+      "d": 4.4,
+      "head": "質問だけの\nDMもOK",
+      "sub": "参加を決める前に\n聞いてかまいません"
+    },
+    {
+      "t": 28.4,
+      "d": 4.6,
+      "kicker": "最初のひとことは",
+      "head": "「未経験です」\nで十分",
+      "fx": "speed"
+    }
+  ],
+  "css": ".scene[data-i=\"1\"] .head,.scene[data-i=\"2\"] .head,.scene[data-i=\"3\"] .head,.scene[data-i=\"4\"] .head{font-size:112px !important;}\n.scene[data-i=\"1\"] .badge,.scene[data-i=\"2\"] .badge,.scene[data-i=\"3\"] .badge,.scene[data-i=\"4\"] .badge{width:100px;height:100px;font-size:56px;margin-bottom:18px;}\n.scene[data-i=\"1\"],.scene[data-i=\"2\"],.scene[data-i=\"3\"],.scene[data-i=\"4\"]{padding-top:262px !important;justify-content:flex-start !important;}\n.scene[data-i=\"1\"] .note,.scene[data-i=\"2\"] .note,.scene[data-i=\"3\"] .note,.scene[data-i=\"4\"] .note{background:none;border:none;box-shadow:none;padding:0;margin-top:34px;width:900px;white-space:normal;}\n.chat{display:flex;flex-direction:column;gap:26px;}\n.chat .lbl{font-size:34px;color:#a0806c;font-weight:700;text-align:center;}\n.bub{max-width:780px;padding:24px 38px;border-radius:46px;font-size:54px;line-height:1.36;font-weight:700;text-align:left;white-space:pre-line;}\n.bub.me{align-self:flex-end;background:linear-gradient(135deg,#6f5cff,#b84cf2);color:#fff;border-bottom-right-radius:12px;}\n.bub.you{align-self:flex-start;background:#fff;color:#3a2a20;border:4px solid #f2d6c2;border-bottom-left-radius:12px;}"
+}
