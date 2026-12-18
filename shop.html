@@ -1,0 +1,564 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DotGothic16&family=Zen+Maru+Gothic:wght@700;900&display=swap">
+<style>
+  *{box-sizing:border-box;margin:0;}
+  body{background:#222;}
+  #stage{width:1080px;height:1920px;position:relative;overflow:hidden;background:#FBE6D2;}
+  canvas{display:block;}
+  .warm{position:absolute;left:-9999px;}
+</style>
+</head>
+<body>
+<div id="stage"><canvas id="c" width="1080" height="1920"></canvas>
+  <span class="warm" style="font-family:'Zen Maru Gothic';font-weight:900">遊部あ</span>
+  <span class="warm" style="font-family:'Zen Maru Gothic';font-weight:700">遊部あ</span>
+  <span class="warm" style="font-family:'DotGothic16'">あそぶ遊部</span></div>
+<script>
+// shop.html — お店屋さんゲーム風のやりとりを、全部コードのドット絵で描くリール（"template": "shop.html"）
+//
+// 遊部のコートを「バドミントン屋さん」に見立てて、お客さん（参加を考えている人）が来て質問し、
+// 店長のキツネ（assets/mascot.png のキツネを、ドット絵でコードから描き直したもの）が答える。
+// 特定のゲームのキャラクターや画面は使わず、ドット絵のお店ゲームという「型」だけを借りている。
+//
+// reel.html と同じく window.renderReel(scenes, foot) と window.seek(t) を持つ。
+// 同じ t なら必ず同じ絵になる（乱数は番号から決まる擬似乱数）。
+//
+// 場面（type）：
+//   title    … タイトル画面 →「はじめる」→ お店が開く
+//   customer … お客さんが入ってきて ask（吹き出し）→ 店長が reply（下の文字枠）→ item が渡る → ごきげん+1
+//   register … お会計。シャトルを渡して、お金がレジに入る
+//   end      … お客さんがそろって、ごきげんMAX
+// 上の見出しは kicker / head / sub（anim.html と同じ見た目）。
+// voiceAt … 店長がしゃべり出す秒（声もこの時刻に置かれる）。talk … しゃべっている長さ（口が動く）。
+// hearts … 場面が始まる時点のごきげん（0〜5）。who … お客さんの見た目（0〜4）。
+
+const C = document.getElementById('c'), X = C.getContext('2d');
+const W = 1080, H = 1920;
+const OR = '#F0762B', INK = '#4A382A', PILL = '#2A2522';
+const F = '"Zen Maru Gothic", sans-serif';
+const DOT = '"DotGothic16", monospace';
+let SC = [], FOOT = '', TOTAL = 1;
+
+const cl = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
+const lerp = (a, b, p) => a + (b - a) * p;
+const seg = (t, a, b) => cl((t - a) / (b - a));
+const eo = (p) => 1 - Math.pow(1 - cl(p), 3);
+const eio = (p) => { p = cl(p); return p < .5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2; };
+const back = (p) => { p = cl(p); const c1 = 1.9, c3 = c1 + 1; return 1 + c3 * Math.pow(p - 1, 3) + c1 * Math.pow(p - 1, 2); };
+const rnd = (i) => { const x = Math.sin(i * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
+const R = Math.round;
+
+function rr(x, y, w, h, r) {
+  X.beginPath();
+  X.moveTo(x + r, y); X.arcTo(x + w, y, x + w, y + h, r); X.arcTo(x + w, y + h, x, y + h, r);
+  X.arcTo(x, y + h, x, y, r); X.arcTo(x, y, x + w, y, r); X.closePath();
+}
+
+/* ───────── ドット絵 ───────── */
+// 1文字 = 1ドット。'.' は透明。pal で色を決める
+function sprite(rows, pal, x, y, s) {
+  for (let j = 0; j < rows.length; j++) {
+    const row = rows[j];
+    for (let i = 0; i < row.length; i++) {
+      const c = pal[row[i]];
+      if (!c) continue;
+      X.fillStyle = c; X.fillRect(R(x + i * s), R(y + j * s), Math.ceil(s), Math.ceil(s));
+    }
+  }
+}
+
+// 店長のキツネ。マスコット（クリーム色の体・茶色の手足・白いおなか・ピンクのほっぺ・目を閉じた笑顔）をドットで
+const FOX = [
+  '..kk............kk..',
+  '.kyyk..........kyyk.',
+  '.kypyk........kypyk.',
+  '.kyppykkkkkkkkyppyk.',
+  '.kyyyyyyyyyyyyyyyyk.',
+  'kyyyyyyyyyyyyyyyyyyk',
+  'kyyyyyyyyyyyyyyyyyyk',
+  'kyyyEyyyyyyyyyyEyyyk',
+  'kyyEyEyyyyyyyyEyEyyk',
+  'kyrryyyywwwwyyyyrryk',
+  '.kyyyyywwMMwwyyyyyk.',
+  '..kkyyyywwwwyyyykk..',
+  '...kyyywwwwwwyyyk...',
+  '..kbyywwwwwwwwyybk..',
+  '.kbbbywwwwwwwwybbbk.',
+  '..kbkywwwwwwwwykbk..',
+  '...kyyywwwwwwyyyk...',
+  '..kbbbkyyyyyykbbbk..',
+  '..kbbbbk....kbbbbk..',
+  '...kkkk......kkkk...',
+];
+const FOX_PAL = { k: '#3A2A22', y: '#FCE7A2', p: '#F4A6B4', E: '#3A2A22', r: '#F59AAE', w: '#FFFFFF', M: '#E5607A', b: '#B4836F' };
+const SHUT = ['.w.w.w.', '.wwwww.', '..www..', '..nnn..', '..ccc..'];
+const SHUT_PAL = { w: '#FFFFFF', n: '#3C5FD9', c: '#F2D6B0' };
+
+const PERSON = [
+  '...hhhhhh...',
+  '..hhhhhhhh..',
+  '..hssssssh..',
+  '..ssessess..',
+  '..srssssrs..',
+  '...ssmmss...',
+  '....ssss....',
+  '..tttttttt..',
+  '.tttttttttt.',
+  'stttttttttts',
+  's.tttttttt.s',
+  '..tttttttt..',
+  '..nnnnnnnn..',
+  '..nnn..nnn..',
+  '..nnn..nnn..',
+  '..nnn..nnn..',
+  '..www..www..',
+];
+const LEGS_B = ['...nnnnnn...', '...nn..nn...', '...nn..nn...', '..www.www...'];
+const WHO = [
+  { t: '#3C7DD9', h: '#3A2A20' },
+  { t: '#5DBB84', h: '#7A5236', long: true },
+  { t: '#B57BE0', h: '#2A1C14' },
+  { t: '#F2B84B', h: '#5A3A26', long: true },
+  { t: '#F0762B', h: '#3A2A20' },
+];
+function person(x, y, s, who, o = {}) {
+  // x は中心、y は足元
+  const q = WHO[who % WHO.length];
+  let rows = PERSON.slice();
+  if (o.step) rows = rows.slice(0, 13).concat(LEGS_B);
+  if (q.long) rows = rows.map((r, j) => (j >= 2 && j <= 7 ? 'h' + r.slice(1, 11) + 'h' : r));
+  const pal = { h: q.h, s: '#FFD9B8', e: '#3A2A22', r: '#F7A9A0', m: o.open ? '#D9534F' : '#C9826A', t: q.t, n: '#45465E', w: '#FFFFFF' };
+  sprite(rows, pal, x - 6 * s, y - rows.length * s, s);
+}
+
+const RACKET = ['..oooo..', '.oggggo.', 'oggggggo', 'oggggggo', 'oggggggo', 'oggggggo', '.oggggo.', '..oooo..', '...kk...', '...kk...', '...dd...', '...dd...', '...dd...'];
+const RACKET_PAL = { o: '#F0762B', g: '#F4EEE6', k: '#3A2A22', d: '#3A3A44' };
+const SHOE = ['.....kkk..', '....kwwwk.', '.kkkkwwwwk', 'kwwwwwwwwk', 'kooooooook', '.kkkkkkkk.'];
+const SHOE_PAL = { k: '#3A2A22', w: '#FFFFFF', o: '#F0762B' };
+const HEART = ['.rr.rr.', 'rrrrrrr', 'rrrrrrr', '.rrrrr.', '..rrr..', '...r...'];
+const COIN = ['..kkkk..', '.kyyyyk.', 'kyywyyyk', 'kywyyyyk', 'kyyyyyyk', 'kyyyyyyk', '.kyyyyk.', '..kkkk..'];
+const COIN_PAL = { k: '#9A6A10', y: '#FFC83D', w: '#FFF6D0' };
+
+function item(kind, cx, cy, s) {
+  if (kind === 'racket') sprite(RACKET, RACKET_PAL, cx - 4 * s, cy - 6.5 * s, s);
+  else if (kind === 'shoe') sprite(SHOE, SHOE_PAL, cx - 5 * s, cy - 3 * s, s);
+  else if (kind === 'heart') sprite(HEART, { r: '#FF5C7A' }, cx - 3.5 * s, cy - 3 * s, s);
+  else if (kind === 'shuttle') sprite(SHUT, SHUT_PAL, cx - 3.5 * s, cy - 2.5 * s, s * 1.4);
+  else if (kind === 'coin') sprite(COIN, COIN_PAL, cx - 4 * s, cy - 4 * s, s);
+  else if (kind === 'timer') {
+    const w = 30 * s, h = 14 * s;
+    X.fillStyle = '#2C2440'; X.fillRect(R(cx - w / 2), R(cy - h / 2), R(w), R(h));
+    X.fillStyle = '#9BF09B'; X.font = `${R(10 * s)}px ${DOT}`; X.textAlign = 'center'; X.textBaseline = 'middle';
+    X.fillText('5:00', cx, cy + s);
+  }
+}
+
+/* ───────── 画面の外（見出し・背景・枠） ───────── */
+function background(t) {
+  const g = X.createLinearGradient(0, 0, 0, H);
+  g.addColorStop(0, '#FFF4E8'); g.addColorStop(.6, '#FBE3CC'); g.addColorStop(1, '#F5C39B');
+  X.fillStyle = g; X.fillRect(0, 0, W, H);
+  // ゆっくり流れる市松の点
+  const sz = 60, off = (t * 18) % (sz * 2);
+  X.fillStyle = 'rgba(240,118,43,.07)';
+  for (let y = -sz * 2; y < H; y += sz) for (let x = -sz * 2; x < W; x += sz) {
+    if (((x + y) / sz) % 2 === 0) X.fillRect(x + off, y + off, sz / 2, sz / 2);
+  }
+}
+
+function chrome(t) {
+  X.fillStyle = OR; X.fillRect(0, 0, W * cl(t / TOTAL), 9);
+  X.font = `700 34px ${F}`; X.textBaseline = 'middle'; X.textAlign = 'center';
+  const label = '遊部　｜　ASOBU', w = X.measureText(label).width + 84;
+  X.fillStyle = PILL; rr(W / 2 - w / 2, 104, w, 66, 33); X.fill();
+  X.fillStyle = '#fff'; X.fillText(label, W / 2, 138);
+  X.font = `700 36px ${F}`; X.fillStyle = 'rgba(74,56,42,.82)';
+  X.fillText(FOOT, W / 2, 1790);
+}
+
+function kicker(text, y, p) {
+  if (!text || p <= 0) return;
+  X.save();
+  X.font = `900 52px ${F}`; X.textAlign = 'center'; X.textBaseline = 'middle';
+  const w = X.measureText(text).width + 90, s = back(p);
+  X.translate(W / 2, y); X.scale(s, s); X.globalAlpha = cl(p * 2);
+  X.fillStyle = 'rgba(190,90,30,.28)'; rr(-w / 2, -38 + 8, w, 76, 38); X.fill();
+  X.fillStyle = OR; rr(-w / 2, -38, w, 76, 38); X.fill();
+  X.fillStyle = '#fff'; X.fillText(text, 0, 2);
+  X.restore();
+}
+
+function head(text, y, lt, size = 104, delay = .12) {
+  if (!text) return y;
+  const lines = text.split('\n');
+  X.save(); X.textAlign = 'center'; X.textBaseline = 'alphabetic';
+  X.font = `900 ${size}px ${F}`;
+  const mw = Math.max(...lines.map((l) => X.measureText(l).width));
+  if (mw > 900) size = size * 900 / mw;
+  X.font = `900 ${size}px ${F}`;
+  const lh = size * 1.18;
+  lines.forEach((l, i) => {
+    const p = seg(lt, delay + i * .12, delay + i * .12 + .4);
+    if (p <= 0) return;
+    const s = back(p), yy = y + size * .8 + i * lh;
+    X.save(); X.translate(W / 2, yy - size * .35); X.scale(s, s); X.translate(0, size * .35);
+    X.globalAlpha = cl(p * 2.2);
+    X.lineJoin = 'round'; X.lineWidth = size * .28;
+    X.strokeStyle = 'rgba(198,110,52,.30)'; X.strokeText(l, 0, 12);
+    X.strokeStyle = '#fff'; X.strokeText(l, 0, 0);
+    X.fillStyle = OR; X.fillText(l, 0, 0);
+    X.restore();
+  });
+  X.restore();
+  return y + lines.length * lh;
+}
+
+function sub(text, y, p, size = 40) {
+  if (!text || p <= 0) return;
+  X.save(); X.textAlign = 'center'; X.textBaseline = 'top';
+  X.font = `700 ${size}px ${F}`; X.fillStyle = INK; X.globalAlpha = cl(p);
+  text.split('\n').forEach((l, i) => X.fillText(l, W / 2, y + (1 - eo(p)) * 20 + i * size * 1.4));
+  X.restore();
+}
+
+/* ───────── ゲーム画面 ───────── */
+const SX = 70, SY = 610, SW = 940, SH = 1000;           // 画面の内側
+const HUD_H = 76, WALL_B = 1110, FLOOR_B = 1352;          // 壁と床の境目・床の下端（y）
+const TB = { x: 96, y: 1364, w: 888, h: 222 };            // 下の文字枠
+const COUNTER = { x: 110, y: 1108, w: 420, h: 150 };
+const FOX_S = 13, FOX_X = 300, FOX_FOOT = 1168;
+
+function frame() {
+  X.fillStyle = 'rgba(120,60,20,.25)'; rr(SX - 30, SY - 30 + 14, SW + 60, SH + 60, 46); X.fill();
+  X.fillStyle = '#3B2F4A'; rr(SX - 30, SY - 30, SW + 60, SH + 60, 46); X.fill();
+  X.fillStyle = '#5A4A6E'; rr(SX - 18, SY - 18, SW + 36, SH + 36, 34); X.fill();
+}
+
+function clipScreen() { rr(SX, SY, SW, SH, 16); X.clip(); }
+
+function hud(hearts, label = 'あそぶ バドミントンやさん', maxBlink = 0) {
+  X.fillStyle = '#2C2440'; X.fillRect(SX, SY, SW, HUD_H);
+  X.font = `34px ${DOT}`; X.textAlign = 'left'; X.textBaseline = 'middle'; X.fillStyle = '#FFF3D6';
+  X.fillText(label, SX + 24, SY + HUD_H / 2 + 2);
+  // ごきげん（ハート5つ）
+  const s = 5;
+  for (let i = 0; i < 5; i++) {
+    const f = cl(hearts - i);
+    const x = SX + SW - 24 - (5 - i) * 46, y = SY + 22;
+    sprite(HEART, { r: '#6A5A80' }, x, y, s);
+    if (f > 0) {
+      X.save(); X.beginPath(); X.rect(x, y, 7 * s * f, 6 * s); X.clip();
+      sprite(HEART, { r: '#FF5C7A' }, x, y, s); X.restore();
+    }
+  }
+  if (maxBlink > 0 && Math.floor(maxBlink * 6) % 2 === 0) {
+    X.font = `30px ${DOT}`; X.textAlign = 'right'; X.fillStyle = '#FFE066';
+    X.fillText('MAX!', SX + SW - 270, SY + HUD_H / 2 + 2);
+  }
+}
+
+function shop(t) {
+  // 壁
+  X.fillStyle = '#FFF1DC'; X.fillRect(SX, SY + HUD_H, SW, WALL_B - SY - HUD_H);
+  X.fillStyle = '#FBE3C4';
+  for (let x = SX; x < SX + SW; x += 40) X.fillRect(x, SY + HUD_H, 20, WALL_B - SY - HUD_H);
+  // 腰板
+  X.fillStyle = '#E9B98A'; X.fillRect(SX, WALL_B - 60, SW, 60);
+  X.fillStyle = '#D9A274'; X.fillRect(SX, WALL_B - 60, SW, 8);
+  // 看板
+  X.fillStyle = '#8A5A3A'; X.fillRect(SX + 60, SY + 104, 340, 84);
+  X.fillStyle = '#B07A52'; X.fillRect(SX + 68, SY + 112, 324, 68);
+  X.font = `44px ${DOT}`; X.textAlign = 'center'; X.textBaseline = 'middle'; X.fillStyle = '#FFF3D6';
+  X.fillText('ASOBU', SX + 230, SY + 148);
+  // 棚：ラケット
+  X.fillStyle = '#B07A52'; X.fillRect(SX + 370, SY + 330, 300, 14);
+  for (let i = 0; i < 4; i++) sprite(RACKET, { ...RACKET_PAL, o: ['#F0762B', '#3C7DD9', '#F0762B', '#5DBB84'][i] }, SX + 382 + i * 72, SY + 212, 9);
+  // 棚：シャトルの筒
+  X.fillStyle = '#B07A52'; X.fillRect(SX + 680, SY + 330, 240, 14);
+  for (let i = 0; i < 4; i++) {
+    const x = SX + 700 + i * 54;
+    X.fillStyle = '#3C5FD9'; X.fillRect(x, SY + 240, 36, 90);
+    X.fillStyle = '#FFFFFF'; X.fillRect(x + 6, SY + 256, 24, 46);
+    X.fillStyle = '#F2D6B0'; X.fillRect(x, SY + 232, 36, 10);
+  }
+  // ドア（右）
+  X.fillStyle = '#8A5A3A'; X.fillRect(SX + SW - 150, SY + 390, 124, WALL_B - SY - 390);
+  X.fillStyle = '#C79466'; X.fillRect(SX + SW - 140, SY + 400, 104, WALL_B - SY - 400);
+  X.fillStyle = '#FFE9A8'; X.fillRect(SX + SW - 126, SY + 416, 76, 56);
+  X.fillStyle = '#6A4A30'; X.fillRect(SX + SW - 58, SY + 560, 12, 12);
+  // 床
+  for (let y = WALL_B; y < FLOOR_B; y += 40) for (let x = SX; x < SX + SW; x += 40) {
+    X.fillStyle = ((x - SX) / 40 + (y - WALL_B) / 40) % 2 === 0 ? '#F3C894' : '#EDB97F';
+    X.fillRect(x, y, 40, 40);
+  }
+  X.fillStyle = '#E0A56A'; X.fillRect(SX, WALL_B, SW, 6);
+}
+
+function fox(t, o = {}) {
+  const bob = Math.floor((t * 2.2) % 2) * 4 + (o.jump || 0);
+  const rows = FOX.slice();
+  if (!o.talking) rows[10] = '.kyyyyywwkkwwyyyyyk.';
+  const x = FOX_X - 10 * FOX_S, y = FOX_FOOT - 20 * FOX_S - bob;
+  // しっぽ
+  X.fillStyle = '#3A2A22'; X.fillRect(x + 19 * FOX_S, y + 12 * FOX_S, 5 * FOX_S, 5 * FOX_S);
+  X.fillStyle = '#FCE7A2'; X.fillRect(x + 19 * FOX_S, y + 13 * FOX_S, 4 * FOX_S, 3 * FOX_S);
+  X.fillStyle = '#FFFFFF'; X.fillRect(x + 22 * FOX_S, y + 13 * FOX_S, FOX_S, 3 * FOX_S);
+  sprite(rows, FOX_PAL, x, y, FOX_S);
+  sprite(SHUT, SHUT_PAL, x + 6.5 * FOX_S, y - 4.4 * FOX_S, FOX_S);
+  // 手に持ったラケット
+  const wave = o.wave ? Math.floor(t * 6) % 2 * 10 : 0;
+  sprite(RACKET, RACKET_PAL, x - 7 * 8 + 6, y + 7 * FOX_S - wave, 8);
+}
+
+function counter(regText = '', regFlash = 0) {
+  const c = COUNTER;
+  X.fillStyle = '#8A5A3A'; X.fillRect(c.x, c.y, c.w, c.h);
+  X.fillStyle = '#B07A52'; X.fillRect(c.x + 10, c.y + 26, c.w - 20, c.h - 36);
+  X.fillStyle = '#D9A274'; X.fillRect(c.x - 10, c.y - 4, c.w + 20, 26);
+  X.fillStyle = '#C79466';
+  for (let i = 0; i < 3; i++) X.fillRect(c.x + 30 + i * 130, c.y + 50, 100, 70);
+  // レジ
+  const rx = c.x + c.w - 130, ry = c.y - 86;
+  X.fillStyle = '#4A4A5E'; X.fillRect(rx, ry + 30, 116, 60);
+  X.fillStyle = '#6A6A80'; X.fillRect(rx + 10, ry + 40, 96, 16);
+  X.fillStyle = '#4A4A5E'; X.fillRect(rx + 36, ry, 70, 34);
+  X.fillStyle = regFlash > 0 && Math.floor(regFlash * 8) % 2 === 0 ? '#FFE066' : '#9BF09B';
+  X.fillRect(rx + 42, ry + 6, 58, 22);
+  if (regText) {
+    X.fillStyle = '#2C2440'; X.font = `22px ${DOT}`; X.textAlign = 'center'; X.textBaseline = 'middle';
+    X.fillText(regText, rx + 71, ry + 18);
+  }
+}
+
+/** 吹き出し（お客さんのセリフ）。cx は中心、by は下端 */
+function bubble(text, cx, by, p, chars) {
+  if (!text || p <= 0) return;
+  const lines = text.split('\n');
+  X.font = `42px ${DOT}`;
+  const w = Math.max(...lines.map((l) => X.measureText(l).width)) + 64, h = lines.length * 56 + 40;
+  const s = back(p);
+  X.save(); X.translate(cx, by); X.scale(s, s);
+  const x = -w / 2, y = -h - 26;
+  X.fillStyle = '#3A2A22'; X.fillRect(x - 6, y - 6, w + 12, h + 12);
+  X.fillStyle = '#FFFFFF'; X.fillRect(x, y, w, h);
+  // しっぽ
+  X.fillStyle = '#3A2A22'; X.fillRect(-18, y + h + 6, 30, 8); X.fillRect(-12, y + h + 14, 18, 8); X.fillRect(-6, y + h + 22, 6, 6);
+  X.fillStyle = '#FFFFFF'; X.fillRect(-12, y + h, 18, 8); X.fillRect(-6, y + h + 8, 6, 8);
+  X.fillStyle = '#3A2A22'; X.textAlign = 'left'; X.textBaseline = 'top';
+  let left = chars;
+  lines.forEach((l, i) => { const n = Math.max(0, Math.min(l.length, left)); left -= l.length; X.fillText(l.slice(0, n), x + 32, y + 22 + i * 56); });
+  X.restore();
+}
+
+/** 下の文字枠（店長のセリフ）。chars 文字まで出す */
+function textbox(text, chars, name = 'てんちょう', blink = 0) {
+  const b = TB;
+  X.fillStyle = '#2C2440'; X.fillRect(b.x, b.y, b.w, b.h);
+  X.fillStyle = '#FFFFFF'; X.fillRect(b.x + 6, b.y + 6, b.w - 12, b.h - 12);
+  X.fillStyle = '#2C2440'; X.fillRect(b.x + 12, b.y + 12, b.w - 24, b.h - 24);
+  // 名札
+  X.font = `30px ${DOT}`;
+  const nw = X.measureText(name).width + 40;
+  X.fillStyle = OR; X.fillRect(b.x + 26, b.y - 24, nw, 48);
+  X.fillStyle = '#FFFFFF'; X.textAlign = 'left'; X.textBaseline = 'middle'; X.fillText(name, b.x + 46, b.y + 1);
+  if (!text) return;
+  X.font = `46px ${DOT}`; X.textBaseline = 'top'; X.fillStyle = '#FFFFFF';
+  let left = chars;
+  text.split('\n').forEach((l, i) => { const n = Math.max(0, Math.min(l.length, left)); left -= l.length; X.fillText(l.slice(0, n), b.x + 44, b.y + 52 + i * 70); });
+  if (chars >= text.replace(/\n/g, '').length && blink > 0 && Math.floor(blink * 3) % 2 === 0) {
+    X.fillStyle = '#FFE066';
+    X.beginPath(); X.moveTo(b.x + b.w - 60, b.y + b.h - 50); X.lineTo(b.x + b.w - 36, b.y + b.h - 50); X.lineTo(b.x + b.w - 48, b.y + b.h - 36); X.closePath(); X.fill();
+  }
+}
+
+const typed = (lt, from, cps = 16) => Math.floor(Math.max(0, lt - from) * cps);
+
+function sparkles(cx, cy, p, n = 6, seed = 0) {
+  if (p <= 0 || p >= 1) return;
+  for (let i = 0; i < n; i++) {
+    const a = i / n * Math.PI * 2 + rnd(seed + i), d = 40 + 110 * eo(p);
+    const x = cx + Math.cos(a) * d, y = cy + Math.sin(a) * d, s = 6 * (1 - p) + 2;
+    X.fillStyle = i % 2 ? '#FFE066' : '#FF8FA8';
+    X.fillRect(R(x - s), R(y - s / 3), R(s * 2), R(s * .66)); X.fillRect(R(x - s / 3), R(y - s), R(s * .66), R(s * 2));
+  }
+}
+
+function header(s, lt) {
+  const out = 1 - seg(lt, s.d - .25, s.d);
+  X.save(); X.globalAlpha = out;
+  let y = 196;
+  if (s.kicker) { kicker(s.kicker, 230, seg(lt, .02, .35)); y = 282; }
+  const yb = head(s.head, y, lt, s.kicker ? 98 : 110);
+  sub(s.sub, yb + 6, seg(lt, .45, .8));
+  X.restore();
+}
+
+/** お客さんの出入り。x を返す */
+function walkX(lt, d, home = 760) {
+  const inP = eio(seg(lt, .1, .85)), outP = eio(seg(lt, d - .62, d - .05));
+  return lerp(SX + SW + 90, home, inP) + outP * 340;
+}
+const walking = (lt, d) => (lt > .1 && lt < .85) || lt > d - .62;
+
+const SCENES = {
+  title(lt, s) {
+    const go = seg(lt, 2.2, 2.75);           // 「はじめる」を押したあとの切り替え
+    if (go < 1) {
+      // タイトル画面
+      X.fillStyle = '#FFD7A8'; X.fillRect(SX, SY, SW, SH);
+      for (let i = 0; i < 12; i++) { X.fillStyle = i % 2 ? '#FFCB92' : '#FFD7A8'; X.fillRect(SX, SY + i * (SH / 12), SW, SH / 12); }
+      // 落ちてくるシャトル
+      for (let i = 0; i < 7; i++) {
+        const x = SX + 60 + rnd(i) * (SW - 120), y = SY + ((rnd(i + 5) * SH + lt * 220) % SH);
+        sprite(SHUT, SHUT_PAL, x, y, 7);
+      }
+      const tp = back(seg(lt, .15, .6));
+      X.save(); X.translate(W / 2, SY + 200); X.scale(tp, tp);
+      X.textAlign = 'center'; X.textBaseline = 'middle';
+      X.font = `64px ${DOT}`; X.fillStyle = '#3A2A22'; X.fillText('あそぶの', 4, 4 - 70); X.fillStyle = '#FFFFFF'; X.fillText('あそぶの', 0, -70);
+      X.font = `92px ${DOT}`; X.fillStyle = '#3A2A22'; X.fillText('バドミントンやさん', 6, 46); X.fillStyle = OR; X.fillText('バドミントンやさん', 0, 40);
+      X.restore();
+      // キツネ
+      const jump = Math.abs(Math.sin(lt * 5)) * 26;
+      const rows = FOX.slice(); rows[10] = lt % .5 < .25 ? FOX[10] : '.kyyyyywwkkwwyyyyyk.';
+      sprite(rows, FOX_PAL, W / 2 - 10 * 15, SY + 820 - 20 * 15 - jump, 15);
+      sprite(SHUT, SHUT_PAL, W / 2 - 3.5 * 15, SY + 820 - 24.4 * 15 - jump, 15);
+      // はじめる
+      if (lt > .8 && (lt > 2.2 || Math.floor(lt * 2.5) % 2 === 0)) {
+        X.font = `52px ${DOT}`; X.textAlign = 'center'; X.fillStyle = lt > 2.2 ? OR : '#3A2A22';
+        X.fillText('▶ はじめる', W / 2, SY + 900);
+      }
+      // ドットのワイプ
+      if (go > 0) {
+        X.fillStyle = '#2C2440';
+        const n = 10, cw = SW / n, ch = SH / n;
+        for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+          const k = cl(go * 2 - (i + j) / (2 * n) * 1.2);
+          if (k > 0) X.fillRect(SX + i * cw + cw / 2 * (1 - k), SY + j * ch + ch / 2 * (1 - k), cw * k + 1, ch * k + 1);
+        }
+      }
+      return;
+    }
+    // お店が開いた
+    const lt2 = lt - 2.75;
+    shop(lt); counter(); fox(lt, { talking: lt2 > .1 && lt2 < .9, wave: true }); hud(0);
+    textbox(s.reply, typed(lt2, .1), 'てんちょう', lt2 - .8);
+    // 開いた直後のワイプ（逆）
+    const back2 = 1 - seg(lt2, 0, .35);
+    if (back2 > 0) {
+      X.fillStyle = '#2C2440';
+      const n = 10, cw = SW / n, ch = SH / n;
+      for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+        const k = cl(back2 * 2 - (i + j) / (2 * n) * 1.2);
+        if (k > 0) X.fillRect(SX + i * cw + cw / 2 * (1 - k), SY + j * ch + ch / 2 * (1 - k), cw * k + 1, ch * k + 1);
+      }
+    }
+  },
+
+  customer(lt, s) {
+    const va = s.voiceAt ?? 1.3, talk = s.talk ?? 2.5;
+    const itemAt = va + 1.0, heartAt = va + 1.6;
+    shop(lt);
+    const cx = walkX(lt, s.d);
+    const jump = Math.max(0, Math.sin(seg(lt, heartAt, heartAt + .4) * Math.PI)) * 40;
+    person(cx, FLOOR_B - 20 - jump, 13, s.who ?? 0, { step: walking(lt, s.d) && Math.floor(lt * 8) % 2 === 1, open: lt > .85 && lt < va });
+    counter();
+    fox(lt, { talking: lt > va && lt < va + talk && Math.floor(lt * 8) % 2 === 0, jump: Math.max(0, Math.sin(seg(lt, heartAt, heartAt + .35) * Math.PI)) * 20 });
+    if (lt < s.d - .62) bubble(s.ask, Math.min(cx, 760), FLOOR_B - 260, seg(lt, .85, 1.05), typed(lt, .9, 20));
+    // 渡すもの：店長から、お客さんへ（吹き出しより手前に描く）
+    const ip = seg(lt, itemAt, itemAt + .45);
+    if (s.item && ip > 0 && lt < s.d - .62) {
+      const x0 = FOX_X + 80, y0 = 1000, x1 = cx - 80, y1 = 1215;
+      const x = lerp(x0, x1, eio(ip)), y = lerp(y0, y1, eio(ip)) - Math.sin(ip * Math.PI) * 160;
+      item(s.item, x, y, ip < 1 ? 9 : 8);
+      if (ip >= 1) sparkles(x, y, seg(lt, itemAt + .45, itemAt + 1.0), 6, 3);
+    }
+    // ごきげん
+    const hp = seg(lt, heartAt, heartAt + .35);
+    hud((s.hearts ?? 0) + hp);
+    if (hp > 0 && hp < 1) item('heart', cx, FLOOR_B - 300 - hp * 60, 6);
+    sparkles(SX + SW - 24 - (5 - (s.hearts ?? 0)) * 46 + 18, SY + 38, seg(lt, heartAt + .3, heartAt + .9), 6, 9);
+    // セリフ
+    textbox(lt > va - .05 ? s.reply : '', typed(lt, va), 'てんちょう', lt - va - 1.5);
+  },
+
+  register(lt, s) {
+    const va = s.voiceAt ?? 1.3, talk = s.talk ?? 4;
+    const giveAt = va + .9, payAt = va + 2.4, heartAt = va + 3.0;
+    shop(lt);
+    const cx = walkX(lt, s.d, 700);
+    const jump = Math.max(0, Math.sin(seg(lt, heartAt, heartAt + .4) * Math.PI)) * 40;
+    person(cx, FLOOR_B - 20 - jump, 13, s.who ?? 4, { step: walking(lt, s.d) && Math.floor(lt * 8) % 2 === 1, open: lt > .85 && lt < va });
+    const pp = seg(lt, payAt, payAt + .45);
+    counter(pp >= 1 ? '600' : '', pp >= 1 ? lt - payAt - .45 : 0);
+    fox(lt, { talking: lt > va && lt < va + talk && Math.floor(lt * 8) % 2 === 0 });
+    if (lt < s.d - .62) bubble(s.ask, Math.min(cx, 760), FLOOR_B - 260, seg(lt, .85, 1.05), typed(lt, .9, 20));
+    // シャトルを渡す（吹き出しより手前に描く）
+    const gp = seg(lt, giveAt, giveAt + .45);
+    if (gp > 0 && lt < s.d - .62) {
+      const x = lerp(FOX_X + 80, cx - 80, eio(gp)), y = lerp(1000, 1215, eio(gp)) - Math.sin(gp * Math.PI) * 160;
+      item('shuttle', x, y, 9);
+    }
+    // お金がレジへ
+    if (pp > 0 && pp < 1) {
+      const x = lerp(cx - 30, COUNTER.x + COUNTER.w - 60, eio(pp)), y = lerp(1120, 1010, eio(pp)) - Math.sin(pp * Math.PI) * 140;
+      item('coin', x, y, 7);
+    }
+    sparkles(COUNTER.x + COUNTER.w - 60, 1040, seg(lt, payAt + .45, payAt + 1.0), 8, 5);
+    const hp = seg(lt, heartAt, heartAt + .35);
+    hud((s.hearts ?? 4) + hp, undefined, hp >= 1 ? lt - heartAt : 0);
+    textbox(lt > va - .05 ? s.reply : '', typed(lt, va), 'てんちょう', lt - va - 3.2);
+  },
+
+  end(lt, s) {
+    const va = s.voiceAt ?? 1.3, talk = s.talk ?? 3;
+    shop(lt);
+    // お客さんがそろう
+    for (let i = 0; i < 4; i++) {
+      const home = 610 + i * 108, p = eo(seg(lt, .05 + i * .12, .55 + i * .12));
+      const x = lerp(SX + SW + 80 + i * 60, home, p);
+      const jump = Math.abs(Math.sin(lt * 6 + i * 1.3)) * 22 * seg(lt, .8, 1.0);
+      person(x, FLOOR_B - 20 - jump, 9, i, { open: true });
+      if (p >= 1) sprite(RACKET, { ...RACKET_PAL, o: ['#F0762B', '#3C7DD9', '#5DBB84', '#B57BE0'][i] }, x + 36, FLOOR_B - 150 - jump, 5);
+    }
+    counter('600');
+    fox(lt, { talking: lt > va && lt < va + talk && Math.floor(lt * 8) % 2 === 0, jump: Math.abs(Math.sin(lt * 5)) * 16, wave: true });
+    hud(5, undefined, lt);
+    // 紙ふぶき（ドット）
+    for (let i = 0; i < 40; i++) {
+      const x = SX + rnd(i) * SW, y = SY + HUD_H + ((rnd(i + 50) * 500 + lt * (120 + rnd(i + 9) * 160)) % (WALL_B - SY - HUD_H + 120));
+      X.fillStyle = ['#FF5C7A', '#FFE066', '#3C7DD9', '#5DBB84', OR][i % 5];
+      X.fillRect(R(x), R(y), 14, 14);
+    }
+    textbox(lt > va - .05 ? s.reply : '', typed(lt, va), 'てんちょう', lt - va - 1.8);
+  },
+};
+
+/* ───────── 入口 ───────── */
+window.renderReel = function (scenes, foot) {
+  SC = scenes; FOOT = foot || '';
+  TOTAL = scenes.reduce((m, s) => Math.max(m, s.t + s.d), 0);
+  return document.fonts.ready;
+};
+
+window.seek = function (t) {
+  background(t);
+  const s = SC.find((x) => t >= x.t && t < x.t + x.d) || SC[SC.length - 1];
+  const lt = t - s.t;
+  header(s, s === SC[SC.length - 1] ? Math.min(lt, s.d - .3) : lt);
+  frame();
+  X.save(); clipScreen();
+  (SCENES[s.type] || SCENES.customer)(lt, s);
+  // 白い閃光
+  if (s.fx === 'flash') { const f = Math.exp(-Math.pow((lt - .3) / .07, 2)); if (f > .01) { X.fillStyle = `rgba(255,255,255,${f * .8})`; X.fillRect(SX, SY, SW, SH); } }
+  X.restore();
+  chrome(t);
+};
+</script>
+</body>
+</html>

@@ -18,6 +18,10 @@
 //   - fx:"flash" か countTo がある場面は、白い閃光のピーク（local=0.30秒）に chime
 //   - note がある場面は、白い枠が出はじめるタイミングに pop
 //     （出はじめる時刻は見出しの行数で決まる。reel.html の after 計算と同じ式）
+//   - 場面に whoosh:false があれば、その場面の whoosh は鳴らさない
+//   - 場面の sfx に [{ at: 秒, se: 'blip'|'coin'|'jingle'|'pop'|'chime'|'whoosh', gain: 倍率 }] を書けば、
+//     その時刻（場面の頭から）に鳴らす。型（shop.html など）の動きに合わせて JSON 側で置く
+//   - 場面に voiceAt があれば、声をその秒（場面の頭から）に置く。無ければ 0.15 秒
 
 import { readFile, readdir, mkdtemp, rm } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
@@ -56,6 +60,20 @@ async function synth(tmp) {
   const whoosh = path.join(tmp, 'whoosh.wav');
   const chime = path.join(tmp, 'chime.wav');
   const pop = path.join(tmp, 'pop.wav');
+  const blip = path.join(tmp, 'blip.wav');
+  const coin = path.join(tmp, 'coin.wav');
+  const jingle = path.join(tmp, 'jingle.wav');
+
+  // ゲーム機ふうの短い音（矩形波）。文字が出る音・お金の音・ごきげんが上がる音
+  await run(FFMPEG, ['-y', '-loglevel', 'error', '-f', 'lavfi',
+    '-i', 'aevalsrc=0.22*sgn(sin(2*PI*1046*t)):d=0.06:s=44100',
+    '-af', 'afade=t=out:st=0.03:d=0.03', blip]);
+  await run(FFMPEG, ['-y', '-loglevel', 'error', '-f', 'lavfi',
+    '-i', 'aevalsrc=0.2*sgn(sin(2*PI*if(lt(t\\,0.08)\\,988\\,1319)*t)):d=0.42:s=44100',
+    '-af', 'afade=t=out:st=0.12:d=0.30', coin]);
+  await run(FFMPEG, ['-y', '-loglevel', 'error', '-f', 'lavfi',
+    '-i', 'aevalsrc=0.18*sgn(sin(2*PI*if(lt(t\\,0.08)\\,1047\\,if(lt(t\\,0.16)\\,1319\\,1568))*t)):d=0.40:s=44100',
+    '-af', 'afade=t=out:st=0.24:d=0.16', jingle]);
 
   await run(FFMPEG, ['-y', '-loglevel', 'error', '-f', 'lavfi',
     '-i', 'anoisesrc=color=pink:duration=0.30:sample_rate=44100:amplitude=1',
@@ -73,7 +91,7 @@ async function synth(tmp) {
     '-af', 'afade=t=in:st=0:d=0.003,afade=t=out:st=0.03:d=0.11,volume=0.45',
     pop]);
 
-  return { whoosh, chime, pop };
+  return { whoosh, chime, pop, blip, coin, jingle };
 }
 
 const AUDIO_RE = /\.(wav|mp3|m4a|aac|ogg)$/i;
@@ -108,7 +126,11 @@ async function addSe(name, se) {
   // 効果音の置き場所を集める
   const hits = []; // { file, atMs }
   for (const s of spec.scenes) {
-    hits.push({ file: se.whoosh, atMs: Math.round(s.t * 1000) });
+    if (s.whoosh !== false) hits.push({ file: se.whoosh, atMs: Math.round(s.t * 1000) });
+    for (const x of s.sfx || []) {
+      if (!se[x.se]) { console.log(`  ⚠️ ${name}: 効果音 ${x.se} はありません。skip`); continue; }
+      hits.push({ file: se[x.se], atMs: Math.round((s.t + x.at) * 1000), gain: x.gain ?? 1 });
+    }
     if (s.fx === 'flash' || s.countTo != null) {
       hits.push({ file: se.chime, atMs: Math.round((s.t + 0.30) * 1000) });
     }
@@ -125,17 +147,18 @@ async function addSe(name, se) {
   const voiceHits = [];
   for (const [i, file] of voices.slice(0, spec.scenes.length).entries()) {
     const sc = spec.scenes[i];
-    const room = sc.d - 0.25;                       // 場面の終わりの手前までに収めたい
+    const at = sc.voiceAt ?? 0.15;                  // 声を置く秒（場面の頭から）
+    const room = sc.d - at - 0.1;                   // 場面の終わりの手前までに収めたい
     const len = await probeSeconds(file);
     const tempo = len > room ? Math.min(1.3, len / room) : 1;
     if (len / tempo > room + 0.05) console.log(`  ⚠️ ${name}: ${i + 1}番目の声が場面より長いです（${len.toFixed(1)}秒 > ${sc.d}秒）。短く録り直してください`);
-    voiceHits.push({ file, atMs: Math.round((sc.t + 0.15) * 1000), tempo });
+    voiceHits.push({ file, atMs: Math.round((sc.t + at) * 1000), tempo });
   }
   const seGain = voiceHits.length ? 0.55 : 1;      // 声があるときは効果音を小さく
 
   const tmp = await mkdtemp(path.join(os.tmpdir(), 'asobu-se-'));
   try {
-    const all = [...hits.map((h) => ({ ...h, gain: seGain, tempo: 1 })), ...voiceHits.map((h) => ({ ...h, gain: 1 }))];
+    const all = [...hits.map((h) => ({ ...h, gain: seGain * (h.gain ?? 1), tempo: 1 })), ...voiceHits.map((h) => ({ ...h, gain: 1 }))];
     const inputs = all.flatMap((h) => ['-i', h.file]);
     const chains = all.map((h, i) =>
       `[${i}:a]aformat=sample_rates=44100:channel_layouts=mono,${h.tempo !== 1 ? `atempo=${h.tempo.toFixed(3)},` : ''}volume=${h.gain},adelay=${h.atMs}|${h.atMs}[s${i}]`).join(';');
