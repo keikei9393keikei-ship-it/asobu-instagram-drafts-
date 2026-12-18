@@ -151,9 +151,9 @@ function item(kind, cx, cy, s) {
   else if (kind === 'shuttle') sprite(SHUT, SHUT_PAL, cx - 3.5 * s, cy - 2.5 * s, s * 1.4);
   else if (kind === 'coin') sprite(COIN, COIN_PAL, cx - 4 * s, cy - 4 * s, s);
   else if (kind === 'timer') {
-    const w = 30 * s, h = 14 * s;
+    const w = 17 * s, h = 9 * s;
     X.fillStyle = '#2C2440'; X.fillRect(R(cx - w / 2), R(cy - h / 2), R(w), R(h));
-    X.fillStyle = '#9BF09B'; X.font = `${R(10 * s)}px ${DOT}`; X.textAlign = 'center'; X.textBaseline = 'middle';
+    X.fillStyle = '#9BF09B'; X.font = `${R(6 * s)}px ${DOT}`; X.textAlign = 'center'; X.textBaseline = 'middle';
     X.fillText('5:00', cx, cy + s);
   }
 }
