@@ -1,0 +1,336 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@700;900&family=Zen+Maru+Gothic:wght@700&display=swap">
+<style>
+  *{box-sizing:border-box;margin:0;}
+  body{background:#111;}
+  #stage{width:1080px;height:1920px;position:relative;overflow:hidden;background:#15121C;}
+  canvas{display:block;}
+  .warm{position:absolute;left:-9999px;}
+</style>
+</head>
+<body>
+<div id="stage"><canvas id="c" width="1080" height="1920"></canvas>
+  <span class="warm" style="font-family:'Noto Sans JP';font-weight:900">遊部あ</span>
+  <span class="warm" style="font-family:'Noto Sans JP';font-weight:700">遊部あ</span>
+  <span class="warm" style="font-family:'Zen Maru Gothic';font-weight:700">遊部あ</span></div>
+<script>
+// trend.html — 流行りの「字幕がポンポン出る」リール風（"template": "trend.html"）
+//
+// 暗い背景に、声に合わせて太い字幕が1かたまりずつ跳ねて出る。上にはインスタの
+// 文字スタンプ風の白い札（sticker）。真ん中から下に、その場面の図（コードで描く）。
+// 場面の切り替えは白い光と色ずれ（グリッチ）。画像は使わない。
+//
+// 場面のフィールド：
+//   sticker … 上の白い札          lines … 字幕のかたまり（配列）。*ここ* は黄色で強調
+//   icon    … shuttle / racket / shoe / people / court / clock / dm
+//   sub     … 図の下の小さい文字   talk … 声の長さ（秒）  lead … 字幕が出はじめる秒（札を読む間）
+// 字幕は lead から声の終わりまでに、文字数の割合で順に出る。同じ t なら必ず同じ絵。
+
+const C = document.getElementById('c'), X = C.getContext('2d');
+const W = 1080, H = 1920;
+const OR = '#F0762B', YEL = '#FFE14D', PILL = '#2A2522';
+const NS = '"Noto Sans JP", sans-serif', ZM = '"Zen Maru Gothic", sans-serif';
+let SC = [], FOOT = '', TOTAL = 1, BADGE = '';
+
+const cl = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
+const lerp = (a, b, p) => a + (b - a) * p;
+const seg = (t, a, b) => cl((t - a) / (b - a));
+const eo = (p) => 1 - Math.pow(1 - cl(p), 3);
+const eio = (p) => { p = cl(p); return p < .5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2; };
+const back = (p) => { p = cl(p); const c1 = 2.2, c3 = c1 + 1; return 1 + c3 * Math.pow(p - 1, 3) + c1 * Math.pow(p - 1, 2); };
+const rnd = (i) => { const x = Math.sin(i * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
+
+function rr(x, y, w, h, r) {
+  X.beginPath();
+  X.moveTo(x + r, y); X.arcTo(x + w, y, x + w, y + h, r); X.arcTo(x + w, y + h, x, y + h, r);
+  X.arcTo(x, y + h, x, y, r); X.arcTo(x, y, x + w, y, r); X.closePath();
+}
+function circle(x, y, r) { X.beginPath(); X.arc(x, y, r, 0, Math.PI * 2); }
+
+/* ───────── 背景 ───────── */
+function background(t) {
+  X.fillStyle = '#15121C'; X.fillRect(0, 0, W, H);
+  const glow = (x, y, r, c) => { const g = X.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, c); g.addColorStop(1, 'rgba(0,0,0,0)'); X.fillStyle = g; X.fillRect(0, 0, W, H); };
+  glow(260 + Math.sin(t * .35) * 160, 520 + Math.cos(t * .27) * 140, 760, 'rgba(240,118,43,.34)');
+  glow(860 + Math.cos(t * .31) * 150, 1380 + Math.sin(t * .22) * 160, 820, 'rgba(170,70,220,.26)');
+  // 粒（フィルムっぽさ）。フレームごとに変わるが、t で決まる
+  const f = Math.floor(t * 24);
+  X.fillStyle = 'rgba(255,255,255,.05)';
+  for (let i = 0; i < 260; i++) X.fillRect(rnd(i + f * 13) * W, rnd(i * 3 + f * 7) * H, 3, 3);
+}
+
+function chrome(t) {
+  X.fillStyle = 'rgba(255,255,255,.25)'; X.fillRect(0, 0, W, 8);
+  X.fillStyle = '#fff'; X.fillRect(0, 0, W * cl(t / TOTAL), 8);
+  X.font = `700 32px ${ZM}`; X.textBaseline = 'middle'; X.textAlign = 'center';
+  const label = '遊部　｜　ASOBU', w = X.measureText(label).width + 80;
+  X.fillStyle = 'rgba(255,255,255,.14)'; rr(W / 2 - w / 2, 96, w, 60, 30); X.fill();
+  X.fillStyle = '#fff'; X.fillText(label, W / 2, 127);
+  // 本日のしるし（赤い点が点滅）
+  if (BADGE) {
+    X.font = `900 34px ${NS}`;
+    const bw = X.measureText(BADGE).width + 96;
+    X.fillStyle = '#E8384F'; rr(W / 2 - bw / 2, 180, bw, 62, 31); X.fill();
+    X.fillStyle = Math.floor(t * 2) % 2 ? '#fff' : 'rgba(255,255,255,.35)'; circle(W / 2 - bw / 2 + 36, 211, 10); X.fill();
+    X.fillStyle = '#fff'; X.textAlign = 'left'; X.fillText(BADGE, W / 2 - bw / 2 + 60, 213);
+  }
+  X.font = `700 34px ${ZM}`; X.textAlign = 'center'; X.fillStyle = 'rgba(255,255,255,.72)';
+  X.fillText(FOOT, W / 2, 1800);
+}
+
+/* ───────── 文字 ───────── */
+// インスタの文字スタンプ風：白い角丸に黒文字。少し傾けて、跳ねて出る
+function sticker(text, y, p) {
+  if (!text || p <= 0) return;
+  X.save();
+  X.font = `900 54px ${NS}`; X.textAlign = 'center'; X.textBaseline = 'middle';
+  const w = X.measureText(text).width + 64, s = back(p);
+  X.translate(W / 2, y); X.rotate(-.035); X.scale(s, s); X.globalAlpha = cl(p * 2.5);
+  X.fillStyle = '#fff'; rr(-w / 2, -48, w, 96, 22); X.fill();
+  X.fillStyle = '#111'; X.fillText(text, 0, 3);
+  X.restore();
+}
+
+/** *強調* を分けて [文字, 強調か] の並びにする */
+function parts(s) { return String(s).split('*').map((x, i) => [x, i % 2 === 1]).filter(([x]) => x); }
+const plain = (s) => String(s).replace(/\*/g, '');
+
+/** 字幕1行。dx,dy は色ずれ用のずらし、only は色を決め打ち（グリッチの赤・青） */
+function capLine(line, y, size, s, alpha, only, dx = 0, dy = 0) {
+  X.save();
+  X.font = `900 ${size}px ${NS}`; X.textBaseline = 'middle'; X.textAlign = 'left';
+  const ps = parts(line), w = ps.reduce((a, [x]) => a + X.measureText(x).width, 0);
+  X.translate(W / 2 + dx, y + dy); X.scale(s, s); X.globalAlpha = alpha;
+  let x = -w / 2;
+  for (const [txt, em] of ps) {
+    if (!only) {
+      X.lineJoin = 'round';
+      X.strokeStyle = 'rgba(0,0,0,.55)'; X.lineWidth = size * .26; X.strokeText(txt, x, size * .07);
+      X.strokeStyle = '#111'; X.lineWidth = size * .2; X.strokeText(txt, x, 0);
+    }
+    X.fillStyle = only || (em ? YEL : '#fff');
+    X.fillText(txt, x, 0);
+    x += X.measureText(txt).width;
+  }
+  X.restore();
+}
+
+/** 字幕の各かたまりが出る秒（文字数の割合で、lead から声の終わりまでに並べる） */
+function capTimes(s) {
+  const lines = s.lines || [], lens = lines.map((l) => plain(l).length), total = lens.reduce((a, b) => a + b, 0) || 1;
+  const a = s.lead ?? .15, b = Math.max(a + .3, .15 + (s.talk ?? 2.5) * .92);
+  let acc = 0;
+  return lens.map((n) => { const at = a + (b - a) * acc / total; acc += n; return at; });
+}
+
+function captions(s, lt) {
+  const lines = s.lines || [];
+  const times = capTimes(s);
+  const size0 = 132, gap = 172;
+  const y0 = 640 - (lines.length - 1) * gap / 2 + 60;
+  lines.forEach((l, i) => {
+    const p = seg(lt, times[i], times[i] + .16);
+    if (p <= 0) return;
+    X.font = `900 ${size0}px ${NS}`;
+    const w = X.measureText(plain(l)).width, size = w > 960 ? size0 * 960 / w : size0;
+    const pop = 1 + (1 - eo(seg(lt, times[i], times[i] + .22))) * .45;   // 大きく出て、すっと縮む
+    const y = y0 + i * gap;
+    const g = lt - times[i];
+    if (g >= 0 && g < .1) {                                              // 出た瞬間だけ色ずれ
+      capLine(l, y, size, pop, .8, 'rgba(255,40,90,.85)', -10, 0);
+      capLine(l, y, size, pop, .8, 'rgba(40,220,255,.85)', 10, 0);
+    }
+    capLine(l, y, size, pop, cl(p * 3));
+  });
+}
+
+function sub(text, y, p) {
+  if (!text || p <= 0) return;
+  X.save(); X.font = `700 42px ${NS}`; X.textAlign = 'center'; X.textBaseline = 'middle';
+  const w = X.measureText(text).width + 60;
+  X.globalAlpha = cl(p * 2);
+  X.fillStyle = 'rgba(0,0,0,.45)'; rr(W / 2 - w / 2, y - 38, w, 76, 38); X.fill();
+  X.fillStyle = '#fff'; X.fillText(text, W / 2, y + 2);
+  X.restore();
+}
+
+/* ───────── 図（コードで描く） ───────── */
+function shuttle(x, y, ang, s = 1) {
+  X.save(); X.translate(x, y); X.rotate(ang); X.scale(s, s);
+  X.fillStyle = '#fff'; X.strokeStyle = '#CDB9A6'; X.lineWidth = 3; X.lineJoin = 'round';
+  X.beginPath(); X.moveTo(-4, -13); X.lineTo(-52, -30); X.lineTo(-52, 30); X.lineTo(-4, 13); X.closePath(); X.fill(); X.stroke();
+  X.beginPath(); for (const k of [-18, -6, 6, 18]) { X.moveTo(-6, k * .55); X.lineTo(-50, k * 1.3); } X.stroke();
+  X.fillStyle = '#F5E2CB'; circle(6, 0, 15); X.fill(); X.stroke();
+  X.fillStyle = OR; X.fillRect(-6, -13, 7, 26);
+  X.restore();
+}
+function racket(x, y, ang, s = 1, frame = '#fff') {
+  X.save(); X.translate(x, y); X.rotate(ang); X.scale(s, s); X.lineCap = 'round';
+  X.strokeStyle = OR; X.lineWidth = 16; X.beginPath(); X.moveTo(0, 0); X.lineTo(0, -46); X.stroke();
+  X.strokeStyle = frame; X.lineWidth = 6; X.beginPath(); X.moveTo(0, -46); X.lineTo(0, -92); X.stroke();
+  X.save(); X.beginPath(); X.ellipse(0, -140, 36, 50, 0, 0, Math.PI * 2); X.clip();
+  X.fillStyle = 'rgba(255,255,255,.12)'; X.fillRect(-40, -195, 80, 110);
+  X.strokeStyle = 'rgba(255,255,255,.45)'; X.lineWidth = 2;
+  for (let i = -36; i <= 36; i += 9) { X.beginPath(); X.moveTo(i, -195); X.lineTo(i, -85); X.stroke(); }
+  for (let j = -190; j <= -90; j += 9) { X.beginPath(); X.moveTo(-40, j); X.lineTo(40, j); X.stroke(); }
+  X.restore();
+  X.strokeStyle = frame; X.lineWidth = 8; X.beginPath(); X.ellipse(0, -140, 36, 50, 0, 0, Math.PI * 2); X.stroke();
+  X.restore();
+}
+function shoe(x, y, s) {
+  X.save(); X.translate(x, y); X.scale(s, s); X.lineJoin = 'round';
+  X.fillStyle = '#fff';
+  X.beginPath(); X.moveTo(-130, 0); X.lineTo(-128, -64); X.quadraticCurveTo(-120, -104, -70, -104);
+  X.lineTo(-30, -104); X.quadraticCurveTo(0, -64, 60, -54); X.quadraticCurveTo(136, -44, 136, 0); X.closePath(); X.fill();
+  X.strokeStyle = OR; X.lineWidth = 6; X.lineCap = 'round';
+  for (let i = 0; i < 3; i++) { X.beginPath(); X.moveTo(-36 + i * 22, -88 + i * 10); X.lineTo(-10 + i * 22, -78 + i * 10); X.stroke(); }
+  X.fillStyle = OR; rr(-140, -8, 284, 30, 15); X.fill();
+  X.restore();
+}
+function star(x, y, r, a) {
+  if (a <= 0) return;
+  X.save(); X.translate(x, y); X.globalAlpha = cl(a); X.fillStyle = YEL; X.beginPath();
+  for (let i = 0; i < 8; i++) { const q = i % 2 ? r * .28 : r, an = i * Math.PI / 4; X.lineTo(Math.sin(an) * q, -Math.cos(an) * q); }
+  X.closePath(); X.fill(); X.restore();
+}
+function stamp(text, x, y, p, col = '#E8384F') {
+  if (p <= 0) return;
+  const s = 1 + (1 - eo(p)) * 1.4;
+  X.save(); X.translate(x, y); X.rotate(-.2); X.scale(s, s); X.globalAlpha = cl(p * 3);
+  X.strokeStyle = col; X.lineWidth = 12; circle(0, 0, 96); X.stroke();
+  X.lineWidth = 4; circle(0, 0, 78); X.stroke();
+  X.fillStyle = col; X.font = `900 62px ${NS}`; X.textAlign = 'center'; X.textBaseline = 'middle'; X.fillText(text, 0, 4);
+  X.restore();
+}
+function avatar(x, y, s, col, a = 1) {
+  X.save(); X.translate(x, y); X.scale(s, s); X.globalAlpha = a;
+  X.fillStyle = col; circle(0, -110, 52); X.fill();
+  X.beginPath(); X.ellipse(0, 10, 82, 70, 0, Math.PI, 0); X.fill();
+  X.restore();
+}
+
+const ICON = {
+  shuttle(lt, cx, cy) {
+    const p = eio(seg(lt, .05, .7));
+    // スピード線
+    X.strokeStyle = 'rgba(255,255,255,.18)'; X.lineWidth = 6; X.lineCap = 'round';
+    for (let i = 0; i < 9; i++) { const y = cy - 160 + i * 40, l = 120 + rnd(i) * 220, x = cx - 40 - ((lt * 1400 + rnd(i + 3) * 900) % 900); X.beginPath(); X.moveTo(x, y); X.lineTo(x - l, y); X.stroke(); }
+    shuttle(lerp(cx + 700, cx + 40, p), cy - Math.sin(p * Math.PI) * 120 + Math.sin(lt * 3) * 12, Math.PI - .25 + Math.sin(lt * 2) * .05, 3.2);
+  },
+  racket(lt, cx, cy) {
+    const p = back(seg(lt, .05, .5));
+    racket(cx - 60, cy + 210, -.35 + Math.sin(lt * 2.2) * .06, 2.1 * p);
+    stamp('無料', cx + 200, cy - 40, seg(lt, .9, 1.15));
+  },
+  shoe(lt, cx, cy) {
+    const p = back(seg(lt, .05, .5));
+    shoe(cx, cy + 90 + Math.sin(lt * 2.4) * 10, 1.7 * p);
+    for (let i = 0; i < 5; i++) star(cx - 240 + i * 120, cy - 120 + Math.sin(lt * 3 + i) * 30, 26, Math.sin(lt * 4 + i * 1.7) * .5 + .5);
+  },
+  people(lt, cx, cy) {
+    const cols = ['#6FB7FF', '#7BC79A', '#FF8FA3', '#C79BFF', '#FFC34D'];
+    for (let i = 0; i < 5; i++) {
+      const p = back(seg(lt, .1 + i * .12, .45 + i * .12));
+      avatar(cx - 360 + i * 180, cy + 150 + Math.sin(lt * 3 + i) * 8, .95 * p, cols[i]);
+    }
+    // 1人だけ「ひとり」のしるし
+    const q = seg(lt, 1.0, 1.25);
+    if (q > 0) { X.save(); X.globalAlpha = cl(q * 2); X.strokeStyle = YEL; X.lineWidth = 8; X.setLineDash([18, 12]); circle(cx, cy + 90, 130 + (1 - eo(q)) * 60); X.stroke(); X.restore(); }
+  },
+  court(lt, cx, cy) {
+    const w = 760, h = 360, x0 = cx - w / 2, y0 = cy - h / 2 + 40, p = eo(seg(lt, .05, .5));
+    X.save(); X.globalAlpha = p;
+    X.fillStyle = 'rgba(80,180,120,.85)'; rr(x0, y0, w, h, 18); X.fill();
+    X.strokeStyle = '#fff'; X.lineWidth = 6; X.strokeRect(x0 + 20, y0 + 20, w - 40, h - 40);
+    X.beginPath(); X.moveTo(cx, y0 + 10); X.lineTo(cx, y0 + h - 10); X.stroke();
+    X.beginPath(); X.moveTo(cx - 110, y0 + 20); X.lineTo(cx - 110, y0 + h - 20); X.moveTo(cx + 110, y0 + 20); X.lineTo(cx + 110, y0 + h - 20); X.stroke();
+    const dots = [[-250, -70, '#6FB7FF'], [-250, 70, '#6FB7FF'], [250, -70, OR], [250, 70, OR]];
+    dots.forEach(([dx, dy, c], i) => { X.fillStyle = c; circle(cx + dx + Math.sin(lt * 3 + i) * 20, y0 + h / 2 + dy, 30); X.fill(); X.strokeStyle = '#fff'; X.lineWidth = 5; X.stroke(); });
+    // 1試合5分
+    const m = Math.max(0, 5 * 60 - Math.floor(lt * 40)), mm = Math.floor(m / 60), ss = String(m % 60).padStart(2, '0');
+    X.fillStyle = '#111'; rr(cx - 120, y0 - 86, 240, 76, 16); X.fill();
+    X.fillStyle = '#9BF09B'; X.font = `900 52px ${NS}`; X.textAlign = 'center'; X.textBaseline = 'middle'; X.fillText(`${mm}:${ss}`, cx, y0 - 46);
+    X.restore();
+  },
+  clock(lt, cx, cy) {
+    const p = back(seg(lt, .05, .5)), r = 200;
+    const minutes = lerp(0, 120, eio(seg(lt, .4, 2.4)));
+    X.save(); X.translate(cx, cy + 40); X.scale(p, p);
+    X.fillStyle = '#fff'; circle(0, 0, r); X.fill();
+    X.strokeStyle = OR; X.lineWidth = 16; X.beginPath(); X.arc(0, 0, r + 22, -Math.PI / 2 + (7 / 12) * Math.PI * 2, -Math.PI / 2 + (7 / 12 + minutes / 720) * Math.PI * 2); X.stroke();
+    X.strokeStyle = '#ccc'; X.lineWidth = 6;
+    for (let i = 0; i < 12; i++) { const a = i * Math.PI / 6; X.beginPath(); X.moveTo(Math.sin(a) * r * .8, -Math.cos(a) * r * .8); X.lineTo(Math.sin(a) * r * .9, -Math.cos(a) * r * .9); X.stroke(); }
+    const ha = (7 + minutes / 60) / 12 * Math.PI * 2, ma = minutes / 60 * Math.PI * 2;
+    X.lineCap = 'round';
+    X.strokeStyle = PILL; X.lineWidth = 18; X.beginPath(); X.moveTo(0, 0); X.lineTo(Math.sin(ha) * r * .5, -Math.cos(ha) * r * .5); X.stroke();
+    X.strokeStyle = OR; X.lineWidth = 12; X.beginPath(); X.moveTo(0, 0); X.lineTo(Math.sin(ma) * r * .74, -Math.cos(ma) * r * .74); X.stroke();
+    X.fillStyle = PILL; circle(0, 0, 16); X.fill();
+    X.restore();
+    stamp('2026', cx + 250, cy - 130, seg(lt, 1.6, 1.85), YEL);
+  },
+  dm(lt, cx, cy) {
+    const p = back(seg(lt, .05, .45));
+    X.save(); X.translate(cx, cy + 40); X.scale(p, p);
+    X.fillStyle = 'rgba(255,255,255,.1)'; rr(-300, -230, 600, 460, 40); X.fill();
+    // 送る吹き出し「今日」
+    const sp = eo(seg(lt, .9, 1.3));
+    X.fillStyle = '#7A5CFF'; rr(40 - 160 * (1 - sp), -150 + (1 - sp) * 140, 220, 110, 55); X.fill();
+    X.globalAlpha = sp; X.fillStyle = '#fff'; X.font = `900 60px ${NS}`; X.textAlign = 'center'; X.textBaseline = 'middle';
+    X.fillText('今日', 150 - 160 * (1 - sp), -93 + (1 - sp) * 140); X.globalAlpha = 1;
+    // 返事を打っている点
+    if (lt > 1.6) {
+      X.fillStyle = '#fff'; rr(-260, 0, 200, 90, 45); X.fill();
+      for (let i = 0; i < 3; i++) { X.fillStyle = '#999'; circle(-206 + i * 46, 45 - Math.max(0, Math.sin((lt - 1.6) * 8 - i)) * 10, 12); X.fill(); }
+    }
+    // 紙飛行機
+    const fp = seg(lt, .7, 1.4);
+    if (fp > 0 && fp < 1) {
+      X.save(); X.translate(lerp(-200, 360, fp), lerp(150, -260, fp)); X.rotate(-.6); X.globalAlpha = 1 - fp;
+      X.fillStyle = '#fff'; X.beginPath(); X.moveTo(50, 0); X.lineTo(-40, -32); X.lineTo(-20, 0); X.lineTo(-40, 32); X.closePath(); X.fill();
+      X.restore();
+    }
+    X.restore();
+  },
+};
+
+/* ───────── 入口 ───────── */
+window.renderReel = function (scenes, foot, spec = {}) {
+  SC = scenes; FOOT = foot || ''; BADGE = spec.badge || '';
+  TOTAL = scenes.reduce((m, s) => Math.max(m, s.t + s.d), 0);
+  return document.fonts.ready;
+};
+
+window.seek = function (t) {
+  background(t);
+  const s = SC.find((x) => t >= x.t && t < x.t + x.d) || SC[SC.length - 1];
+  const lt = t - s.t, last = s === SC[SC.length - 1];
+  // 字幕が出た瞬間だけ、画面が少しゆれる
+  const times = capTimes(s);
+  let shake = 0;
+  for (const tt of times) shake = Math.max(shake, Math.exp(-Math.pow((lt - tt - .03) / .05, 2)));
+  const sx = (rnd(Math.floor(t * 30)) - .5) * 14 * shake, sy = (rnd(Math.floor(t * 30) + 7) - .5) * 14 * shake;
+  const out = last ? 0 : eio(seg(lt, s.d - .18, s.d));
+  X.save(); X.translate(sx, sy);
+  X.globalAlpha = 1 - out;
+  X.save();
+  const zin = 1 + (1 - eo(seg(lt, 0, .25))) * .12;                    // 入りはすっと寄る
+  X.translate(W / 2, H / 2); X.scale(zin * (1 + out * .15), zin * (1 + out * .15)); X.translate(-W / 2, -H / 2);
+  (ICON[s.icon] || ICON.shuttle)(lt, W / 2, 1250);
+  sticker(s.sticker, 370, seg(lt, .03, .25));
+  captions(s, lt);
+  sub(s.sub, 1610, seg(lt, .6, .9));
+  X.restore();
+  X.restore();
+  // 切り替えの白い光
+  const f = Math.exp(-Math.pow(lt / .06, 2)) * (s === SC[0] ? 0 : 1) + (s.fx === 'flash' ? Math.exp(-Math.pow((lt - .3) / .07, 2)) : 0);
+  if (f > .01) { X.fillStyle = `rgba(255,255,255,${cl(f) * .7})`; X.fillRect(0, 0, W, H); }
+  chrome(t);
+};
+</script>
+</body>
+</html>
