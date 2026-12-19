@@ -27,7 +27,7 @@
 //
 // 場面のフィールド：
 //   sticker … 上の白い札          lines … 字幕のかたまり（配列）。*ここ* は黄色で強調
-//   icon    … shuttle / racket / shoe / people / court / clock / dm
+//   icon    … shuttle / racket / shoe / people / court / clock（clockTo・stamp）/ dm
 //   sub     … 図の下の小さい文字   talk … 声の長さ（秒）  lead … 字幕が出はじめる秒（札を読む間）
 // 字幕は lead から声の終わりまでに、文字数の割合で順に出る。同じ t なら必ず同じ絵。
 
@@ -257,9 +257,10 @@ const ICON = {
     X.fillStyle = '#9BF09B'; X.font = `900 52px ${NS}`; X.textAlign = 'center'; X.textBaseline = 'middle'; X.fillText(`${mm}:${ss}`, cx, y0 - 46);
     X.restore();
   },
-  clock(lt, cx, cy) {
+  clock(lt, cx, cy, s = {}) {
+    // clockTo … 19:00 から何分進めるか（既定 120＝21:00）。stamp … 右上の丸い札（無ければ出さない）
     const p = back(seg(lt, .05, .5)), r = 200;
-    const minutes = lerp(0, 120, eio(seg(lt, .4, 2.4)));
+    const minutes = lerp(0, s.clockTo ?? 120, eio(seg(lt, .4, 2.4)));
     X.save(); X.translate(cx, cy + 40); X.scale(p, p);
     X.fillStyle = '#fff'; circle(0, 0, r); X.fill();
     X.strokeStyle = OR; X.lineWidth = 16; X.beginPath(); X.arc(0, 0, r + 22, -Math.PI / 2 + (7 / 12) * Math.PI * 2, -Math.PI / 2 + (7 / 12 + minutes / 720) * Math.PI * 2); X.stroke();
@@ -271,7 +272,7 @@ const ICON = {
     X.strokeStyle = OR; X.lineWidth = 12; X.beginPath(); X.moveTo(0, 0); X.lineTo(Math.sin(ma) * r * .74, -Math.cos(ma) * r * .74); X.stroke();
     X.fillStyle = PILL; circle(0, 0, 16); X.fill();
     X.restore();
-    stamp('2026', cx + 250, cy - 130, seg(lt, 1.6, 1.85), YEL);
+    if (s.stamp) stamp(s.stamp, cx + 250, cy - 130, seg(lt, 1.6, 1.85), YEL);
   },
   dm(lt, cx, cy) {
     const p = back(seg(lt, .05, .45));
@@ -320,7 +321,7 @@ window.seek = function (t) {
   X.save();
   const zin = 1 + (1 - eo(seg(lt, 0, .25))) * .12;                    // 入りはすっと寄る
   X.translate(W / 2, H / 2); X.scale(zin * (1 + out * .15), zin * (1 + out * .15)); X.translate(-W / 2, -H / 2);
-  (ICON[s.icon] || ICON.shuttle)(lt, W / 2, 1250);
+  (ICON[s.icon] || ICON.shuttle)(lt, W / 2, 1250, s);
   sticker(s.sticker, 370, seg(lt, .03, .25));
   captions(s, lt);
   sub(s.sub, 1610, seg(lt, .6, .9));
