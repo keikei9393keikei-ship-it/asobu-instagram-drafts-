@@ -278,15 +278,15 @@ const ICON = {
     X.restore();
     if (s.stamp) stamp(s.stamp, cx + 250, cy - 130, seg(lt, 1.6, 1.85), YEL);
   },
-  dm(lt, cx, cy) {
-    const p = back(seg(lt, .05, .45));
+  dm(lt, cx, cy, s) {
+    const p = back(seg(lt, .05, .45)), word = s.msg || '今日';
     X.save(); X.translate(cx, cy + 40); X.scale(p, p);
     X.fillStyle = 'rgba(255,255,255,.1)'; rr(-300, -230, 600, 460, 40); X.fill();
-    // 送る吹き出し「今日」
+    // 送る吹き出し（既定「今日」。場面の msg で変えられる）
     const sp = eo(seg(lt, .9, 1.3));
     X.fillStyle = '#7A5CFF'; rr(40 - 160 * (1 - sp), -150 + (1 - sp) * 140, 220, 110, 55); X.fill();
     X.globalAlpha = sp; X.fillStyle = '#fff'; X.font = `900 60px ${NS}`; X.textAlign = 'center'; X.textBaseline = 'middle';
-    X.fillText('今日', 150 - 160 * (1 - sp), -93 + (1 - sp) * 140); X.globalAlpha = 1;
+    X.fillText(word, 150 - 160 * (1 - sp), -93 + (1 - sp) * 140); X.globalAlpha = 1;
     // 返事を打っている点
     if (lt > 1.6) {
       X.fillStyle = '#fff'; rr(-260, 0, 200, 90, 45); X.fill();
