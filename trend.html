@@ -122,6 +122,7 @@ function capLine(line, y, size, s, alpha, only, dx = 0, dy = 0) {
 
 /** 字幕の各かたまりが出る秒（文字数の割合で、lead から声の終わりまでに並べる） */
 function capTimes(s) {
+  if (Array.isArray(s.at)) return s.at;                                // 声の区切りに合わせて秒を直接決めたいとき
   const lines = s.lines || [], lens = lines.map((l) => plain(l).length), total = lens.reduce((a, b) => a + b, 0) || 1;
   const a = s.lead ?? .15, b = Math.max(a + .3, .15 + (s.talk ?? 2.5) * .92);
   let acc = 0;
@@ -218,6 +219,17 @@ function avatar(x, y, s, col, a = 1) {
   X.restore();
 }
 
+/** ○×の大きいしるし（クイズの答え合わせ）。kind は "o"（ホント）か "x"（ウソ） */
+function bigMark(kind, x, y, p, size = 1) {
+  if (p <= 0) return;
+  const k = (1 + (1 - eo(p)) * 1.6) * size;
+  X.save(); X.translate(x, y); X.scale(k, k); X.globalAlpha = cl(p * 3) * .8; X.lineCap = 'round';
+  X.shadowColor = 'rgba(0,0,0,.45)'; X.shadowBlur = 24;
+  if (kind === 'o') { X.strokeStyle = '#FF4D6A'; X.lineWidth = 46; circle(0, 0, 150); X.stroke(); }
+  else { X.strokeStyle = '#3D8BFF'; X.lineWidth = 50; X.beginPath(); X.moveTo(-135, -135); X.lineTo(135, 135); X.moveTo(135, -135); X.lineTo(-135, 135); X.stroke(); }
+  X.restore();
+}
+
 const ICON = {
   shuttle(lt, cx, cy) {
     const p = eio(seg(lt, .05, .7));
@@ -225,6 +237,35 @@ const ICON = {
     X.strokeStyle = 'rgba(255,255,255,.18)'; X.lineWidth = 6; X.lineCap = 'round';
     for (let i = 0; i < 9; i++) { const y = cy - 160 + i * 40, l = 120 + rnd(i) * 220, x = cx - 40 - ((lt * 1400 + rnd(i + 3) * 900) % 900); X.beginPath(); X.moveTo(x, y); X.lineTo(x - l, y); X.stroke(); }
     shuttle(lerp(cx + 700, cx + 40, p), cy - Math.sin(p * Math.PI) * 120 + Math.sin(lt * 3) * 12, Math.PI - .25 + Math.sin(lt * 2) * .05, 3.2);
+  },
+  // クイズ：A・B・C の札が順に出て「？」がゆれる
+  quiz(lt, cx, cy) {
+    const cols = ['#FF8FA3', '#6FB7FF', '#FFC34D'];
+    ['A', 'B', 'C'].forEach((c, i) => {
+      const p = back(seg(lt, .1 + i * .15, .5 + i * .15)), x = cx - 280 + i * 280, y = cy + 40 + Math.sin(lt * 3 + i) * 14;
+      X.save(); X.translate(x, y); X.scale(p, p); X.rotate(Math.sin(lt * 2.5 + i * 2) * .08);
+      X.fillStyle = cols[i]; rr(-110, -110, 220, 220, 36); X.fill();
+      X.fillStyle = '#15121C'; X.font = `900 130px ${NS}`; X.textAlign = 'center'; X.textBaseline = 'middle'; X.fillText(c, 0, 8);
+      X.restore();
+      X.save(); X.globalAlpha = cl(p); X.fillStyle = '#fff'; X.font = `900 90px ${NS}`; X.textAlign = 'center';
+      X.fillText('？', x + 70, y - 150 + Math.sin(lt * 5 + i) * 12); X.restore();
+    });
+  },
+  // 考える時間：3・2・1 の数字と、減っていく輪（countAt 秒から1秒ずつ）
+  count(lt, cx, cy, s = {}) {
+    const at = s.countAt ?? .6, n = s.countFrom ?? 3, st = s.countStep ?? 1, k = Math.floor((lt - at) / st), q = (lt - at) / st - k;
+    X.save(); X.translate(cx, cy + 40);
+    X.strokeStyle = 'rgba(255,255,255,.15)'; X.lineWidth = 26; circle(0, 0, 190); X.stroke();
+    if (lt >= at) {
+      const left = Math.max(0, 1 - (lt - at) / (n * st));
+      X.strokeStyle = YEL; X.lineWidth = 26; X.lineCap = 'round'; X.beginPath(); X.arc(0, 0, 190, -Math.PI / 2, -Math.PI / 2 + left * Math.PI * 2); X.stroke();
+      const num = n - k;
+      if (num >= 1) {
+        const sc = 1 + (1 - eo(cl(q * st / .25))) * .6;
+        X.scale(sc, sc); X.fillStyle = '#fff'; X.font = `900 240px ${NS}`; X.textAlign = 'center'; X.textBaseline = 'middle'; X.fillText(String(num), 0, 12);
+      } else { X.fillStyle = YEL; X.font = `900 110px ${NS}`; X.textAlign = 'center'; X.textBaseline = 'middle'; X.fillText('答え', 0, 6); }
+    }
+    X.restore();
   },
   racket(lt, cx, cy) {
     const p = back(seg(lt, .05, .5));
@@ -326,6 +367,7 @@ window.seek = function (t) {
   const zin = 1 + (1 - eo(seg(lt, 0, .25))) * .12;                    // 入りはすっと寄る
   X.translate(W / 2, H / 2); X.scale(zin * (1 + out * .15), zin * (1 + out * .15)); X.translate(-W / 2, -H / 2);
   (ICON[s.icon] || ICON.shuttle)(lt, W / 2, 1250, s);
+  if (s.mark) bigMark(s.mark, W / 2, 700, seg(lt, s.markAt ?? .5, (s.markAt ?? .5) + .25), 1.75);
   sticker(s.sticker, 370, seg(lt, .03, .25));
   captions(s, lt);
   sub(s.sub, 1610, seg(lt, .6, .9));
