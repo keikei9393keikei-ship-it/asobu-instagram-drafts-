@@ -206,7 +206,7 @@ npm run reel:all -- <名前>        # 声 → 映像 → 効果音と声の合�
   ゲームの音は場面の `sfx`（`blip`・`coin`・`jingle`・`pop`）で置き、`whoosh:false` で場面転換の音を消す
 - **流行りの「字幕がポンポン出る」リール風は `"template": "trend.html"` で作る**（見本 `reels/today1219.json`。2026-12-19 本人の「最近流行りのリール動画風で」より）。
   暗い背景に、声に合わせて太い字幕が1かたまりずつ跳ねて出る（出た瞬間に色ずれと小さなゆれ）。上にインスタの文字スタンプ風の白い札。
-  場面は `sticker`（白い札）/ `lines`（字幕のかたまりの配列。`*ここ*` は黄色）/ `icon`（shuttle・racket・shoe・people・court・clock・dm。コードで描く。dm の吹き出しは `msg`（既定「今日」）。クイズ用に quiz（A・B・Cの札）と count（3・2・1。`countAt` `countStep`）もある）/ `mark`（`o`/`x` の大きい○×。`markAt`）/ `at`（字幕の出る秒を直接決める配列）/
+  場面は `sticker`（白い札）/ `lines`（字幕のかたまりの配列。`*ここ*` は黄色）/ `icon`（shuttle・racket・shoe・people・court・clock・dm。コードで描く。dm の吹き出しは `msg`（既定「今日」）。クイズ用に quiz（A・B・Cの札）と count（3・2・1。`countAt` `countStep`）、comments（コメント欄と固定コメント。`pinAt`）もある。答え合わせをコメント欄でするときは、固定コメントの文を `pinnedComment` に置く）/ `mark`（`o`/`x` の大きい○×。`markAt`）/ `at`（字幕の出る秒を直接決める配列）/
   `sub`（図の下の小さい文字）/ `talk`（声の長さ）/ `lead`（札を読み上げているあいだは字幕を待つ秒）。上の階層の `badge` は赤い点滅の札（例 `本日 19:00〜21:00`）。
   字幕は lead から声の終わりまでに文字数の割合で並ぶので、台本と字幕の言い回しをそろえておく
 - マスコットは `assets/mascot.png`（背景を抜いたキツネ）が全場面の下に自動で入る。

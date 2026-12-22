@@ -251,6 +251,38 @@ const ICON = {
       X.fillText('？', x + 70, y - 150 + Math.sin(lt * 5 + i) * 12); X.restore();
     });
   },
+  // コメント欄：灰色の文字の行が流れてきて、いちばん上に「固定」の答え合わせ
+  comments(lt, cx, cy, s = {}) {
+    const x0 = cx - 380, w = 760, cols = ['#6FB7FF', '#7BC79A', '#C79BFF', '#FFC34D'];
+    const p = eo(seg(lt, .05, .4));
+    X.save(); X.globalAlpha = p;
+    X.fillStyle = 'rgba(255,255,255,.08)'; rr(x0 - 20, cy - 250, w + 40, 560, 36); X.fill();
+    X.fillStyle = 'rgba(255,255,255,.6)'; X.font = `700 36px ${NS}`; X.textAlign = 'left'; X.textBaseline = 'middle'; X.fillText('コメント', x0 + 10, cy - 205);
+    X.restore();
+    // ほかのコメント（中身は描かない。灰色の線だけ）
+    for (let i = 0; i < 3; i++) {
+      const q = back(seg(lt, .3 + i * .18, .6 + i * .18)), y = cy + 30 + i * 95;
+      X.save(); X.globalAlpha = cl(q); X.translate((1 - q) * 80, 0);
+      X.fillStyle = cols[i]; circle(x0 + 40, y, 30); X.fill();
+      X.fillStyle = 'rgba(255,255,255,.25)'; rr(x0 + 90, y - 22, 180 + rnd(i) * 200, 18, 9); X.fill(); rr(x0 + 90, y + 6, 120 + rnd(i + 4) * 160, 14, 7); X.fill();
+      X.restore();
+    }
+    // 固定コメント
+    const q = back(seg(lt, s.pinAt ?? 1.0, (s.pinAt ?? 1.0) + .35)), y = cy - 105, glow = .5 + .5 * Math.sin(lt * 6);
+    if (q > 0) {
+      X.save(); X.translate(cx, y); X.scale(q, q); X.translate(-cx, -y);
+      X.fillStyle = '#fff'; rr(x0, y - 62, w, 124, 28); X.fill();
+      X.strokeStyle = YEL; X.lineWidth = 8 + glow * 4; rr(x0, y - 62, w, 124, 28); X.stroke();
+      X.fillStyle = OR; circle(x0 + 62, y, 38); X.fill();
+      X.fillStyle = '#fff'; X.font = `900 34px ${NS}`; X.textAlign = 'center'; X.fillText('遊', x0 + 62, y + 2);
+      X.fillStyle = '#15121C'; X.font = `900 50px ${NS}`; X.textAlign = 'left'; X.fillText(s.pinText || '📌 答え合わせ', x0 + 122, y + 2);
+      X.restore();
+    }
+    // 指さし（右から固定コメントを指す矢印がはねる）
+    const a = seg(lt, (s.pinAt ?? 1.0) + .3, (s.pinAt ?? 1.0) + .6);
+    if (a > 0) { X.save(); X.globalAlpha = cl(a); X.fillStyle = YEL; const ax = x0 + w + 12 + Math.abs(Math.sin(lt * 5)) * 22;
+      X.beginPath(); X.moveTo(ax, y); X.lineTo(ax + 50, y - 40); X.lineTo(ax + 50, y - 16); X.lineTo(ax + 105, y - 16); X.lineTo(ax + 105, y + 16); X.lineTo(ax + 50, y + 16); X.lineTo(ax + 50, y + 40); X.closePath(); X.fill(); X.restore(); }
+  },
   // 考える時間：3・2・1 の数字と、減っていく輪（countAt 秒から1秒ずつ）
   count(lt, cx, cy, s = {}) {
     const at = s.countAt ?? .6, n = s.countFrom ?? 3, st = s.countStep ?? 1, k = Math.floor((lt - at) / st), q = (lt - at) / st - k;
