@@ -325,9 +325,10 @@ const ICON = {
     X.fillStyle = 'rgba(255,255,255,.1)'; rr(-300, -230, 600, 460, 40); X.fill();
     // 送る吹き出し（既定「今日」。場面の msg で変えられる）
     const sp = eo(seg(lt, .9, 1.3));
-    X.fillStyle = '#7A5CFF'; rr(40 - 160 * (1 - sp), -150 + (1 - sp) * 140, 220, 110, 55); X.fill();
-    X.globalAlpha = sp; X.fillStyle = '#fff'; X.font = `900 60px ${NS}`; X.textAlign = 'center'; X.textBaseline = 'middle';
-    X.fillText(word, 150 - 160 * (1 - sp), -93 + (1 - sp) * 140); X.globalAlpha = 1;
+    X.font = `900 60px ${NS}`; const bw = Math.max(220, X.measureText(word).width + 90), bx = 260 - bw;   // 右端をそろえて、文字の長さで幅を変える
+    X.fillStyle = '#7A5CFF'; rr(bx - 160 * (1 - sp), -150 + (1 - sp) * 140, bw, 110, 55); X.fill();
+    X.globalAlpha = sp; X.fillStyle = '#fff'; X.textAlign = 'center'; X.textBaseline = 'middle';
+    X.fillText(word, bx + bw / 2 - 160 * (1 - sp), -93 + (1 - sp) * 140); X.globalAlpha = 1;
     // 返事を打っている点
     if (lt > 1.6) {
       X.fillStyle = '#fff'; rr(-260, 0, 200, 90, 45); X.fill();
