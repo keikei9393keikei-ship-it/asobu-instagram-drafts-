@@ -53,7 +53,12 @@
   .card .date{font-weight:900;font-size:70px;color:var(--brown);letter-spacing:.02em;}
   .wd{display:inline-flex;align-items:center;justify-content:center;width:64px;height:64px;border-radius:50%;color:#fff;
     font-weight:900;font-size:38px;background:var(--sun);}
-  .wd.sat{background:var(--sat);}
+  .wd.sat{background:var(--sat);} .wd.wkd{background:#8A6A58;}
+  /* 時間帯がちがう日（spec.times）。朝の色で強調する */
+  .card .tm{position:absolute;right:26px;top:50%;transform:translateY(-50%);font-weight:900;font-size:34px;color:#8A6A58;white-space:nowrap;}
+  .card.sp{background:#FFF4C2;border:8px solid #FFC21A;transform-origin:50% 50%;}
+  .card.sp .num{background:#FFC21A;color:var(--brown);}
+  .card.sp .tm{background:var(--brown);color:#FFE27A;padding:10px 22px;border-radius:999px;font-size:38px;box-shadow:0 6px 0 rgba(90,58,46,.25);}
 
   /* 2枚目：カレンダー */
   .cal{position:absolute;left:60px;top:520px;width:960px;background:rgba(255,250,246,.95);border-radius:34px;overflow:visible;
@@ -70,6 +75,12 @@
     display:flex;flex-direction:column;align-items:center;justify-content:center;font-weight:900;font-size:50px;line-height:1;
     box-shadow:0 8px 0 rgba(190,90,30,.25);}
   .mark small{font-size:22px;background:#fff;color:var(--accent2);border-radius:99px;padding:3px 12px;margin-top:6px;}
+  .mark.sp{background:#FFC21A;color:var(--brown);border:6px solid #fff;box-shadow:0 8px 0 rgba(170,110,0,.35);} .mark.sp small{color:var(--brown);}
+  .lbl.sp{background:var(--brown);color:#FFE27A;box-shadow:0 8px 0 rgba(90,58,46,.3);}
+  .circ.sp{background:#FFC21A;color:var(--brown);box-shadow:0 10px 0 rgba(170,110,0,.35);}
+  .tnote{position:absolute;left:50%;top:1570px;transform:translateX(-50%);white-space:nowrap;font-weight:900;font-size:48px;color:var(--brown);
+    background:#fff;border:7px solid #FFC21A;border-radius:999px;padding:12px 36px;}
+  .tnote b{background:#FFC21A;border-radius:12px;padding:0 10px;}
   .ring{position:absolute;width:122px;height:122px;border-radius:50%;border:8px solid #fff;opacity:0;}
   .lbl{position:absolute;background:var(--accent);color:#fff;font-weight:900;font-size:44px;padding:12px 30px;border-radius:999px;
     white-space:nowrap;box-shadow:0 8px 0 rgba(190,90,30,.28);}
@@ -143,7 +154,9 @@ window.renderReel = function (scenes, foot, spec) {
   const days = new Date(year, month, 0).getDate();
   const wdOf = (d) => (first + d - 1) % 7;
   const tag = `<div class="tag">遊部<em>|</em>ASOBU</div>`;
-  const wdBadge = (d) => `<span class="wd${wdOf(d) === 6 ? ' sat' : ''}">${WD[wdOf(d)]}</span>`;
+  const wdBadge = (d) => `<span class="wd${wdOf(d) === 6 ? ' sat' : wdOf(d) === 0 ? '' : ' wkd'}">${WD[wdOf(d)]}</span>`;
+  // 時間帯がちがう日：spec.times = { "4": "9:00〜12:00" }。ほかの日は spec.timeDefault
+  const TIMES = SPEC.times || {}, spT = (d) => TIMES[d], spC = (d) => (spT(d) ? ' sp' : '');
 
   // 背景の水玉（位置は固定の擬似乱数で決める）
   let seed = 7; const rnd = () => ((seed = (seed * 9301 + 49297) % 233280) / 233280);
@@ -164,7 +177,8 @@ window.renderReel = function (scenes, foot, spec) {
     el.className = 'scene'; el.dataset.i = i; el.dataset.type = s.type;
     if (s.type === 'list') {
       el.innerHTML = tag + title(SPEC.title, 124, 300) + dates.map((d, k) =>
-        `<div class="card" style="top:${520 + k * 162}px"><div class="num">${d}</div><div class="date">${month}月${d}日</div>${wdBadge(d)}</div>`).join('');
+        `<div class="card${spC(d)}" style="top:${520 + k * 162}px"><div class="num">${d}</div><div class="date">${month}月${d}日</div>${wdBadge(d)}`
+        + (spT(d) ? `<div class="tm">${esc(SPEC.timeTag || '')}${esc(spT(d))}</div>` : SPEC.timeDefault ? `<div class="tm">${esc(SPEC.timeDefault)}</div>` : '') + `</div>`).join('');
     } else if (s.type === 'calendar') {
       const cw = 137, rh = 150, ox = 0;
       const rows = Math.ceil((first + days) / 7);
@@ -181,8 +195,8 @@ window.renderReel = function (scenes, foot, spec) {
         // 札は丸の右に出す（右端に寄った日は左に出す）
         const right = c <= 3;
         return `<div class="ring" data-k="${k}" style="left:${x}px;top:${y}px"></div>`
-          + `<div class="mark" data-k="${k}" style="left:${x}px;top:${y}px">${d}<small>活動</small></div>`
-          + `<div class="lbl" data-k="${k}" data-right="${right ? 1 : 0}" style="${right ? `left:${x + 140}px` : `right:${(6 - c) * cw + cw - 10}px`};top:${y + 26}px">${k + 1}回目 ${month}/${d}(${WD[c]})</div>`;
+          + `<div class="mark${spC(d)}" data-k="${k}" style="left:${x}px;top:${y}px">${d}<small>${spT(d) ? esc(SPEC.markTag || '活動') : '活動'}</small></div>`
+          + `<div class="lbl${spC(d)}" data-k="${k}" data-right="${right ? 1 : 0}" style="${right ? `left:${x + 140}px` : `right:${(6 - c) * cw + cw - 10}px`};top:${y + 26}px">${k + 1}回目 ${month}/${d}(${WD[c]})${spT(d) ? ' ' + esc(spT(d)) : ''}</div>`;
       }).join('');
       CAL = { rows };
       el.innerHTML = tag + title('カレンダーでチェック！', 88, 330, [0])
@@ -194,7 +208,8 @@ window.renderReel = function (scenes, foot, spec) {
       const n = dates.length, w = 170, gap = n > 4 ? 22 : 60;
       const x0 = (1080 - (n * w + (n - 1) * gap)) / 2;
       el.innerHTML = tag + title(SPEC.title, 124, 300)
-        + dates.map((d, k) => `<div class="circ" data-k="${k}" style="left:${x0 + k * (w + gap)}px;top:520px">${d}${wdBadge(d)}</div>`).join('')
+        + dates.map((d, k) => `<div class="circ${spC(d)}" data-k="${k}" style="left:${x0 + k * (w + gap)}px;top:520px">${d}${wdBadge(d)}</div>`).join('')
+        + (s.timeNote ? `<div class="tnote">${s.timeNote}</div>` : '')
         + title(s.head, 92, 1040, [0])
         + `<div class="box"><div class="p">${pinSvg}${esc(s.place)}</div><div class="b"><strong>DM</strong>${esc(s.dm)}</div></div>`
         + `<div class="small" style="top:1490px">${esc(s.small || '')}</div>`;
@@ -293,6 +308,8 @@ window.seek = function (t) {
       const be = easeBack(clamp01((l - 1.15) / 0.4));
       box.style.opacity = clamp01(be * 1.5);
       box.style.transform = `translateY(${(1 - be) * 50}px) scale(${lerp(0.9, 1, be)})`;
+      const tn = el.querySelector('.tnote');
+      if (tn) { const te = easeBack(clamp01((l - 0.85) / 0.4)); tn.style.opacity = clamp01(te * 1.5); tn.style.transform = `translateX(-50%) scale(${lerp(0.6, 1, te)})`; }
       const sm = el.querySelector('.small');
       sm.style.opacity = easeOut(clamp01((l - 1.5) / 0.4));
     }
