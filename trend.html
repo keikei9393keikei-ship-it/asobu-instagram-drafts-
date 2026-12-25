@@ -335,15 +335,15 @@ const ICON = {
     X.restore();
   },
   clock(lt, cx, cy, s = {}) {
-    // clockTo … 19:00 から何分進めるか（既定 120＝21:00）。stamp … 右上の丸い札（無ければ出さない）
-    const p = back(seg(lt, .05, .5)), r = 200;
+    // clockFrom … 始まりの時（既定 19）。clockTo … そこから何分進めるか（既定 120＝21:00）。stamp … 右上の丸い札（無ければ出さない）
+    const p = back(seg(lt, .05, .5)), r = 200, h0 = (s.clockFrom ?? 19) % 12;
     const minutes = lerp(0, s.clockTo ?? 120, eio(seg(lt, .4, 2.4)));
     X.save(); X.translate(cx, cy + 40); X.scale(p, p);
     X.fillStyle = '#fff'; circle(0, 0, r); X.fill();
-    X.strokeStyle = OR; X.lineWidth = 16; X.beginPath(); X.arc(0, 0, r + 22, -Math.PI / 2 + (7 / 12) * Math.PI * 2, -Math.PI / 2 + (7 / 12 + minutes / 720) * Math.PI * 2); X.stroke();
+    X.strokeStyle = OR; X.lineWidth = 16; X.beginPath(); X.arc(0, 0, r + 22, -Math.PI / 2 + (h0 / 12) * Math.PI * 2, -Math.PI / 2 + (h0 / 12 + minutes / 720) * Math.PI * 2); X.stroke();
     X.strokeStyle = '#ccc'; X.lineWidth = 6;
     for (let i = 0; i < 12; i++) { const a = i * Math.PI / 6; X.beginPath(); X.moveTo(Math.sin(a) * r * .8, -Math.cos(a) * r * .8); X.lineTo(Math.sin(a) * r * .9, -Math.cos(a) * r * .9); X.stroke(); }
-    const ha = (7 + minutes / 60) / 12 * Math.PI * 2, ma = minutes / 60 * Math.PI * 2;
+    const ha = (h0 + minutes / 60) / 12 * Math.PI * 2, ma = minutes / 60 * Math.PI * 2;
     X.lineCap = 'round';
     X.strokeStyle = PILL; X.lineWidth = 18; X.beginPath(); X.moveTo(0, 0); X.lineTo(Math.sin(ha) * r * .5, -Math.cos(ha) * r * .5); X.stroke();
     X.strokeStyle = OR; X.lineWidth = 12; X.beginPath(); X.moveTo(0, 0); X.lineTo(Math.sin(ma) * r * .74, -Math.cos(ma) * r * .74); X.stroke();
