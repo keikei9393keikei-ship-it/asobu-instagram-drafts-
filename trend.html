@@ -351,6 +351,46 @@ const ICON = {
     X.restore();
     if (s.stamp) stamp(s.stamp, cx + 250, cy - 130, seg(lt, 1.6, 1.85), YEL);
   },
+  // 年のあいさつ用。yearFrom → yearTo に暦がめくれる
+  year(lt, cx, cy, s = {}) {
+    const p = back(seg(lt, .05, .5)), at = s.flipAt ?? 1.0, f = eio(seg(lt, at, at + .6)), w = 560, h = 380;
+    const page = (txt, col) => {
+      X.fillStyle = '#fff'; rr(-w / 2, -h / 2, w, h, 36); X.fill();
+      X.fillStyle = col; rr(-w / 2, -h / 2, w, 84, 36); X.fill(); X.fillRect(-w / 2, -h / 2 + 44, w, 40);
+      X.fillStyle = '#111'; X.font = `900 190px ${NS}`; X.textAlign = 'center'; X.textBaseline = 'middle'; X.fillText(txt, 0, 48);
+    };
+    X.save(); X.translate(cx, cy + 40); X.scale(p, p);
+    page(String(s.yearTo ?? 2027), '#E8384F');
+    if (f < 1) { X.save(); X.translate(0, -h / 2); X.scale(1, 1 - f); X.translate(0, h / 2); page(String(s.yearFrom ?? 2026), '#8A8A96'); X.restore(); }
+    X.fillStyle = '#111'; for (const x of [-150, 150]) { rr(x - 12, -h / 2 - 34, 24, 70, 12); X.fill(); }
+    X.restore();
+    for (let i = 0; i < 6; i++) star(cx - 380 + i * 152, cy - 190 + (i % 2) * 34, 30, seg(lt, at + .5, at + .8) * (.55 + .45 * Math.sin(lt * 5 + i)));
+  },
+  // 朝の回・新年用。山のうしろから日がのぼる
+  sunrise(lt, cx, cy) {
+    const p = eo(seg(lt, .05, .4)), up = eo(seg(lt, .3, 2.0)), sy = 150 - up * 190;
+    X.save(); X.globalAlpha = p; X.translate(cx, cy + 40);
+    rr(-400, -240, 800, 460, 44); X.clip();
+    const g = X.createLinearGradient(0, -240, 0, 220); g.addColorStop(0, '#3B4C9B'); g.addColorStop(.55, '#FF9E6B'); g.addColorStop(1, '#FFD98A');
+    X.fillStyle = g; X.fillRect(-400, -240, 800, 460);
+    X.save(); X.translate(0, sy); X.rotate(lt * .15); X.fillStyle = 'rgba(255,240,180,.35)';
+    for (let i = 0; i < 12; i++) { X.rotate(Math.PI / 6); X.beginPath(); X.moveTo(-14, -120); X.lineTo(14, -120); X.lineTo(44, -520); X.lineTo(-44, -520); X.closePath(); X.fill(); }
+    X.restore();
+    X.fillStyle = '#FF4D3D'; circle(0, sy, 100); X.fill();
+    X.fillStyle = '#2C3A66'; X.beginPath(); X.moveTo(-400, 220); X.lineTo(-400, 110); X.lineTo(-210, 40); X.lineTo(-40, 130); X.lineTo(170, 50); X.lineTo(400, 140); X.lineTo(400, 220); X.closePath(); X.fill();
+    X.restore();
+  },
+  // おじぎをする人たち（お礼の場面用）
+  bow(lt, cx, cy) {
+    const cols = ['#6FB7FF', '#FF8FA3', '#FFC34D'];
+    for (let i = 0; i < 3; i++) {
+      const p = back(seg(lt, .1 + i * .12, .45 + i * .12)), b = Math.sin(Math.PI * seg(lt, 1.0 + i * .1, 2.6 + i * .1));
+      X.save(); X.translate(cx - 260 + i * 260, cy + 210); X.scale(1.5 * p, 1.5 * p);
+      X.fillStyle = cols[i]; X.beginPath(); X.ellipse(0, 0, 68, 74, 0, Math.PI, 0); X.fill();
+      X.beginPath(); X.arc(0, -112 + b * 52, 40, 0, Math.PI * 2); X.fill();
+      X.restore();
+    }
+  },
   dm(lt, cx, cy, s) {
     const p = back(seg(lt, .05, .45)), word = s.msg || '今日';
     X.save(); X.translate(cx, cy + 40); X.scale(p, p);
